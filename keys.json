@@ -1,0 +1,12 @@
+{
+  "layout:office": {
+    "ctrl-shift-h": "office.panel",
+    "ctrl-shift-g": "office.board",
+    "ctrl-shift-a": "office.agent",
+    "ctrl-shift-r": "office.refresh",
+    "ctrl-shift-d": "office.start",
+    "ctrl-shift-n": "office.new-space",
+    "ctrl-shift-s": "office.settings",
+    "ctrl-shift-m": "office.quota"
+  }
+}

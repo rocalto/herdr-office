@@ -1,0 +1,7 @@
+{
+  "name": "Bramble & Co.",
+  "sign": "BRAMBLE & CO.",
+  "refreshMinutes": 5,
+  "colors": { "accent": "#e2a465", "board": "#fbfbf6", "frame": "#6b3f1f" },
+  "owners": ["bramble-co"]
+}

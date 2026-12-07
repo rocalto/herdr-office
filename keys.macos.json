@@ -1,0 +1,13 @@
+{
+  "layout:office": {
+    "cmd-shift-o": "office.panel",
+    "cmd-shift-g": "office.board",
+    "cmd-shift-1": "office.agent",
+    "cmd-shift-2": "office.board",
+    "cmd-shift-r": "office.refresh",
+    "cmd-shift-n": "office.start",
+    "cmd-n": "office.new-space",
+    "cmd-shift-,": "office.settings",
+    "cmd-shift-m": "office.quota"
+  }
+}

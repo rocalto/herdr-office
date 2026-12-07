@@ -1,0 +1,26 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      # No dependencies to install: the rules are plain modules, tested with Node's own runner.
+      - run: node --test
+      # The Classic view's sprites are generated: a rebuild must leave the tree as committed.
+      - run: node mods/office/art/build.mjs && git diff --exit-code -- mods/office/art

@@ -1,0 +1,12 @@
+gpui-kit.d.ts
+.superpowers/
+.impeccable/
+
+# Your own settings: the office copies office.example.json here on first run.
+mods/office/office.json
+
+# The names test/private.test.mjs keeps out of the repository: private themselves, so never committed.
+.private-names
+
+# Local agent tooling.
+.claude/

@@ -1,0 +1,52 @@
+// main.js's Office.sceneParts, the pieces the 3D room is painted from, run outside Herdr: gpui-kit,
+// gpui-base and herdr are stood in for by modules whose every export is an inert function.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { readdirSync, readFileSync } from "node:fs";
+
+// Each stub exports every name the mod's files import from it.
+const ROOT = new URL("../mods/office/", import.meta.url), STUBS = { "gpui-kit": new Set(), "gpui-base": new Set(), herdr: new Set() };
+for (const dir of ["", "art/"]) for (const f of readdirSync(new URL(dir, ROOT))) {
+  if (!f.endsWith(".js")) continue;
+  for (const [, names, spec] of readFileSync(new URL(dir + f, ROOT), "utf8").matchAll(/import\s*\{([^}]*)\}\s*from\s*"([^"]+)"/g))
+    if (STUBS[spec]) for (const n of names.split(",")) if (n.trim()) STUBS[spec].add(n.trim().split(/\s+as\s+/)[0]);
+}
+const inert = `const inert = new Proxy(function () {}, { get: (t, k) => k === "prototype" ? {} : inert, apply: () => inert, construct: () => ({}) });`;
+const stub = (names) => inert + [...names].map((n) => n === "View" ? "export class View {}" : `export const ${n} = inert;`).join("\n");
+registerHooks({ resolve: (spec, ctx, next) => STUBS[spec]
+  ? { url: "data:text/javascript," + encodeURIComponent(stub(STUBS[spec])), shortCircuit: true } : next(spec, ctx) });
+
+const { default: Office } = await import("../mods/office/main.js");
+const { officePlan, seatOf } = await import("../mods/office/iso.js");
+const { fitPerspective, OVERVIEW } = await import("../mods/office/camera.js");
+const { sceneFurniture } = await import("../mods/office/scene.js");
+
+test("sceneParts: every piece of furniture, every desk, walker and the cat goes to viewOrder with a footprint", () => {
+  for (const plan of [officePlan([2], 1), officePlan([4, 3], 3)]) {
+    const room = { look: { mood: "day", dark: true }, zones: [], door: 0, seed: 1, calm: false, trips: {}, snap: () => ({ quota: null }) };
+    const desks = plan.desks.map((d) => ({ ...d, a: null }));
+    const walker = { a: { address: "w1", status: "idle" }, ...seatOf(plan.desks[0]), facing: "front", step: 0, phase: "out" };
+    const cat = { x: 1, y: plan.hLanes.at(-1), facing: "front", step: 0, moving: false };
+    const camera = fitPerspective(plan, 1200, 760, OVERVIEW);
+    const parts = Office.prototype.sceneParts.call(room, camera, plan, desks, [walker], cat, new Date(2026, 11, 4, 10), 0);
+    const furniture = parts.filter((p) => p.part.kind === "furniture");
+    assert.deepEqual(furniture.map((p) => p.part.name).sort(), sceneFurniture(plan).map((f) => f.name).sort());
+    for (const p of parts) {
+      if (["floor", "wall"].includes(p.part.kind)) continue;
+      assert.ok(p.x0 < p.x1 && p.y0 < p.y1, `${p.id} has a footprint: ${JSON.stringify([p.x0, p.y0, p.x1, p.y1])}`);
+    }
+  }
+});
+
+// GPUI's child() throws on null, so the 3D floor takes the quota caption as a list: empty when there
+// is nothing to caption (no usage source outside demo mode, or the Whiteboard out of sight).
+test("quotaCaption: an empty list, never null, when there is nothing to caption", () => {
+  const plan = officePlan([2], 1), camera = fitPerspective(plan, 1200, 760, OVERVIEW);
+  const room = { plan, size: { width: 1200, height: 760 }, snap: () => ({ quota: null, quotaNote: null }) };
+  const out = Office.prototype.quotaCaption.call(room, camera, () => ({ x: 600, y: 300 }), () => true);
+  assert.deepEqual(out, []);
+  const hidden = Office.prototype.quotaCaption.call({ ...room, snap: () => ({ quota: [{ text: "Large", bars: [] }], quotaNote: null }) },
+    camera, () => ({ x: 600, y: 300 }), () => false);
+  assert.deepEqual(hidden, []);
+});

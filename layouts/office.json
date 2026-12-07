@@ -1,0 +1,34 @@
+{
+  "id": "office-root", "type": "row", "titlebar": "none", "preview": "layouts/office.svg",
+  "theme": { "light": "office-light", "dark": "office" },
+  "font_size": 13, "ui_font": "Geist", "background": "chrome",
+  "options": {
+    "room_light": { "kind": "choice", "label": "Room light", "description": "Whether the room follows the time of day, or stays in daylight.",
+      "default": "clock", "choices": [ { "value": "clock", "label": "Time of day" }, { "value": "day", "label": "Daylight" } ] },
+    "motion": { "kind": "choice", "label": "Motion", "description": "Reduced keeps everyone at their desk and nothing bouncing. Every state still shows.",
+      "default": "full", "choices": [ { "value": "full", "label": "Full" }, { "value": "reduced", "label": "Reduced" } ] },
+    "rail": { "kind": "choice", "label": "Bottom bar", "description": "The bar under the room: the panel button, the focused agent, + Agent and + Space.",
+      "default": "show", "choices": [ { "value": "show", "label": "Show" }, { "value": "hide", "label": "Hide" } ],
+      "set": { "hide": { "office-rail": { "hidden": true } } } },
+    "pane_gaps": { "kind": "choice", "label": "Pane gaps", "description": "Space between panes when an agent's tab is split.",
+      "default": "6", "choices": [ { "value": "off", "label": "Off" }, { "value": "6", "label": "6" }, { "value": "12", "label": "12" } ],
+      "set": { "off": { "panel-tab": { "content": { "pane": { "gap": 0 } } } }, "12": { "panel-tab": { "content": { "pane": { "gap": 12 } } } } } }
+  },
+  "terminal_padding": [10, 12],
+  "divider": { "width": 4, "color": "#00000000", "hover": "accent" },
+  "children": [
+    { "id": "office-main", "type": "column", "size": { "weight": 1 }, "resizable": false, "children": [
+      { "id": "office-floor", "type": "block", "size": { "weight": 1 }, "window_drag": true, "content": { "mod": "office" } },
+      { "id": "office-rail", "type": "block", "size": { "px": 28 }, "content": { "mod": "office", "props": { "role": "rail" } } }
+    ] },
+    { "id": "office-panel", "type": "column", "size": { "px": 660 }, "min": 360, "max": 1000, "hidden": true, "resizable": false, "background": "background", "children": [
+      { "id": "panel-header", "type": "block", "size": { "px": 30 }, "content": { "mod": "office", "props": { "role": "panel-header" } } },
+      { "id": "office-panel-body", "type": "stack", "active": "panel-terminal", "children": [
+        { "id": "panel-terminal", "type": "block", "content": { "agent": "focused" } },
+        { "id": "panel-tab", "type": "block", "content": { "tab": "active", "pane": { "gap": 6, "radius": 0, "background": "background",
+          "border": { "width": 2, "color": "input" }, "focus": { "width": 2, "color": "accent" } } } },
+        { "id": "panel-board", "type": "block", "content": { "mod": "office", "props": { "role": "board" } } }
+      ] }
+    ] }
+  ]
+}

@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100">
+  <!-- Office (3D view): the room on the left over its bar, the focused agent's terminal on the right. -->
+  <defs>
+    <linearGradient id="bd" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3f4b4d"/><stop offset="1" stop-color="#1c2729"/>
+    </linearGradient>
+  </defs>
+  <rect width="160" height="100" fill="#2b2622"/>
+  <rect width="112" height="93" fill="url(#bd)"/>
+
+  <!-- walls -->
+  <polygon points="44,12 92,36 92,54 44,30" fill="#e8dcc5"/>
+  <polygon points="44,12 14,27 14,45 44,30" fill="#dacfba"/>
+  <polygon points="14,27 44,12 92,36 92,37.4 44,13.4 14,28.4" fill="#f6efe2"/>
+  <polygon points="44,28.6 92,52.6 92,54 44,30" fill="#8a5e40"/>
+  <polygon points="14,43.6 44,28.6 44,30 14,45" fill="#7a5238"/>
+  <!-- whiteboard, windows, door, picture -->
+  <polygon points="50.6,19.6 64.6,26.6 64.6,34.6 50.6,27.6" fill="#9c9a93"/>
+  <polygon points="51.4,20.8 63.8,27 63.8,33.4 51.4,27.2" fill="#fbfbf6"/>
+  <g stroke-width="0.7" stroke-linecap="round">
+    <line x1="53" y1="23.4" x2="57" y2="25.4" stroke="#3f6fb0"/><line x1="53" y1="25.4" x2="58.5" y2="28.2" stroke="#3b2a1c"/>
+    <line x1="58.6" y1="26.2" x2="62" y2="27.9" stroke="#c2341e"/><line x1="59.6" y1="28.6" x2="62.4" y2="30" stroke="#3b2a1c"/>
+  </g>
+  <polygon points="69.6,30.2 75.6,33.2 75.6,41.4 69.6,38.4" fill="#f6efe2"/>
+  <polygon points="70.4,31.6 74.8,33.8 74.8,40.2 70.4,38" fill="#a9c2cc"/>
+  <polygon points="78.4,34.6 84.4,37.6 84.4,45.8 78.4,42.8" fill="#f6efe2"/>
+  <polygon points="79.2,36 83.6,38.2 83.6,44.6 79.2,42.4" fill="#a9c2cc"/>
+  <polygon points="37.2,22.2 31.4,25.1 31.4,36.4 37.2,33.5" fill="#8a5e40"/>
+  <polygon points="36.4,23.6 32.2,25.7 32.2,36 36.4,33.9" fill="#a8643a"/>
+  <polygon points="24,29 19,31.5 19,36.5 24,34" fill="#3b2a1c"/>
+  <polygon points="23.3,30.2 19.7,32 19.7,35.6 23.3,33.8" fill="#d9a441"/>
+
+  <!-- floor -->
+  <polygon points="14,45 62,69 92,54 92,55.6 62,70.6 14,46.6" fill="#5c3e2b"/>
+  <polygon points="44,30 92,54 62,69 14,45" fill="#bf8f66"/>
+  <g stroke="#a97a55" stroke-width="0.5">
+    <line x1="39" y1="32.5" x2="87" y2="56.5"/><line x1="34" y1="35" x2="82" y2="59"/><line x1="29" y1="37.5" x2="77" y2="61.5"/>
+    <line x1="24" y1="40" x2="72" y2="64"/><line x1="19" y1="42.5" x2="67" y2="66.5"/>
+  </g>
+  <!-- carpets: one zone per space -->
+  <polygon points="42.8,34.2 59.6,42.6 39.2,52.8 22.4,44.4" fill="#7d93ad"/>
+  <polygon points="64.4,45 83.6,54.6 63.2,64.8 44,55.2" fill="#93a57f"/>
+
+  <!-- desks: working (green), needs you (red), done (blue), idle -->
+  <g>
+    <polygon points="38.8,33.6 48.4,38.4 43.6,40.8 34,36" fill="#fbfbf6"/>
+    <polygon points="34,36 43.6,40.8 43.6,42.4 34,37.6" fill="#c9c2b6"/>
+    <rect x="38" y="29.4" width="5" height="4.6" fill="#2a2622"/><rect x="38.7" y="30.1" width="3.6" height="3" fill="#5fbf7f"/>
+    <circle cx="36.2" cy="40.6" r="1.6" fill="#e1a27a"/><rect x="34.8" y="41.8" width="2.8" height="3.4" rx="0.8" fill="#3f6fb0"/>
+
+    <polygon points="29.2,38.4 38.8,43.2 34,45.6 24.4,40.8" fill="#fbfbf6"/>
+    <polygon points="24.4,40.8 34,45.6 34,47.2 24.4,42.4" fill="#c9c2b6"/>
+    <rect x="28.4" y="34.2" width="5" height="4.6" fill="#2a2622"/><rect x="29.1" y="34.9" width="3.6" height="3" fill="#c2341e"/>
+    <circle cx="26.6" cy="45.4" r="1.6" fill="#8d5a3b"/><rect x="25.2" y="46.6" width="2.8" height="3.4" rx="0.8" fill="#e2a465"/>
+    <circle cx="26.6" cy="40.6" r="2.2" fill="#c2341e"/><rect x="26.2" y="39.1" width="0.8" height="1.8" fill="#fffaf2"/><rect x="26.2" y="41.4" width="0.8" height="0.7" fill="#fffaf2"/>
+
+    <polygon points="60.4,44.4 70,49.2 65.2,51.6 55.6,46.8" fill="#fbfbf6"/>
+    <polygon points="55.6,46.8 65.2,51.6 65.2,53.2 55.6,48.4" fill="#c9c2b6"/>
+    <rect x="59.6" y="40.2" width="5" height="4.6" fill="#2a2622"/><rect x="60.3" y="40.9" width="3.6" height="3" fill="#2f6e47"/>
+    <path d="M61.2 42.4 l0.9 0.9 l1.6 -1.7" stroke="#fffaf2" stroke-width="0.6" fill="none"/>
+    <circle cx="57.8" cy="51.4" r="1.6" fill="#f0c9a6"/><rect x="56.4" y="52.6" width="2.8" height="3.4" rx="0.8" fill="#574f45"/>
+
+    <polygon points="50.8,49.2 60.4,54 55.6,56.4 46,51.6" fill="#fbfbf6"/>
+    <polygon points="46,51.6 55.6,56.4 55.6,58 46,53.2" fill="#c9c2b6"/>
+    <rect x="50" y="45" width="5" height="4.6" fill="#2a2622"/><rect x="50.7" y="45.7" width="3.6" height="3" fill="#3b3631"/>
+  </g>
+  <!-- cooler and plant -->
+  <rect x="85.4" y="44.6" width="3.2" height="7" fill="#f0eee8"/><rect x="85.8" y="42.4" width="2.4" height="2.6" rx="1" fill="#8fc1e6"/>
+  <rect x="60" y="64" width="4" height="3.6" fill="#d8cfc0"/>
+  <circle cx="62" cy="61.6" r="3" fill="#4f8a4a"/><circle cx="60.4" cy="60" r="1.8" fill="#5fa35a"/><circle cx="63.6" cy="59.6" r="1.8" fill="#5fa35a"/>
+
+  <!-- zone plaques -->
+  <rect x="17" y="53" width="18" height="4" rx="1" fill="#2a2622"/><rect x="18" y="54.3" width="1.4" height="1.4" fill="#7d93ad"/>
+  <rect x="20.6" y="54.6" width="8" height="0.9" fill="#fffaf2"/><rect x="30.4" y="54.2" width="3.8" height="1.6" rx="0.8" fill="#c2341e"/>
+  <rect x="40" y="65" width="15" height="4" rx="1" fill="#2a2622"/><rect x="41" y="66.3" width="1.4" height="1.4" fill="#93a57f"/>
+  <rect x="43.6" y="66.6" width="7" height="0.9" fill="#fffaf2"/><circle cx="52.6" cy="67" r="0.7" fill="#5fbf7f"/>
+
+  <!-- needs-you card, spaces card, view toolbar -->
+  <rect x="4" y="4" width="34" height="12" rx="2" fill="#2a2420" stroke="#ff6a4f" stroke-width="0.6"/>
+  <rect x="6.4" y="6.4" width="10" height="1.1" fill="#ffd9cf"/>
+  <circle cx="7.4" cy="10.4" r="0.9" fill="#ff6a4f"/><rect x="9.6" y="9.9" width="17" height="1" fill="#fffaf2"/><rect x="31" y="9.9" width="4.4" height="1" fill="#a89e91"/>
+  <circle cx="7.4" cy="13.4" r="0.9" fill="#ff6a4f"/><rect x="9.6" y="12.9" width="13" height="1" fill="#fffaf2"/><rect x="31" y="12.9" width="4.4" height="1" fill="#a89e91"/>
+
+  <rect x="74" y="4" width="34" height="22" rx="2" fill="#fbf8f2" stroke="#d8cfc0" stroke-width="0.4"/>
+  <rect x="76.4" y="6.4" width="13" height="1.4" fill="#24201b"/><rect x="98" y="6.6" width="7.6" height="1" fill="#574f45"/>
+  <rect x="76.4" y="9.4" width="29.2" height="0.4" fill="#d8cfc0"/>
+  <g fill="#574f45">
+    <rect x="76.4" y="11.6" width="10" height="1"/><rect x="76.4" y="14.6" width="8" height="1"/><rect x="76.4" y="17.6" width="11" height="1"/>
+    <rect x="76.4" y="20.6" width="7" height="1"/><rect x="76.4" y="23.2" width="12" height="0.8" fill="#6a6257"/>
+  </g>
+  <circle cx="90.6" cy="12.1" r="0.8" fill="#3f9a5a"/><rect x="90.2" y="14.1" width="0.8" height="2" fill="#c2341e"/>
+  <circle cx="90.6" cy="18.1" r="0.7" fill="none" stroke="#2b5797" stroke-width="0.4"/><circle cx="90.6" cy="21.1" r="0.5" fill="#9a9184"/>
+  <circle cx="96.2" cy="12.1" r="1" fill="#c2341e"/><circle cx="96.2" cy="15.1" r="1" fill="#c2341e"/>
+  <g fill="#2b5797"><rect x="99.8" y="11.6" width="1.2" height="1"/><rect x="99.8" y="14.6" width="1.2" height="1"/><rect x="99.8" y="20.6" width="1.2" height="1"/></g>
+  <g fill="#574f45"><rect x="103.6" y="11.6" width="2" height="1"/><rect x="103.6" y="14.6" width="2" height="1"/><rect x="104.4" y="17.6" width="1.2" height="1"/></g>
+
+  <rect x="41" y="84.4" width="30" height="5.6" rx="1.4" fill="#2a2420" stroke="#3d3630" stroke-width="0.4"/>
+  <rect x="42" y="85.3" width="5" height="3.8" rx="0.8" fill="#ede6da"/><rect x="43.4" y="86.8" width="2.2" height="0.9" fill="#24201b"/>
+  <g fill="#fffaf2"><rect x="48.6" y="86.8" width="4.4" height="0.9"/><rect x="56" y="86.8" width="1.6" height="0.9"/><rect x="59.2" y="86.8" width="1.6" height="0.9"/><rect x="62.4" y="86.8" width="2.4" height="0.9"/><rect x="66" y="86.8" width="4" height="0.9"/></g>
+
+  <!-- the bar under the room -->
+  <rect y="93" width="112" height="7" fill="#2a2622"/>
+  <g fill="#fffaf2"><rect x="3" y="96.1" width="9" height="0.9"/><rect x="28" y="96.1" width="12" height="0.9"/><rect x="66" y="96.1" width="7" height="0.9"/><rect x="80" y="96.1" width="5" height="0.9"/></g>
+  <g fill="#a89e91"><rect x="13.4" y="96.1" width="4" height="0.9"/><rect x="21" y="96.1" width="6" height="0.9"/><rect x="74.2" y="96.1" width="3.4" height="0.9"/><rect x="86.2" y="96.1" width="3.4" height="0.9"/></g>
+  <g fill="#4a433c"><rect x="19" y="95.2" width="0.4" height="2.6"/><rect x="63.6" y="95.2" width="0.4" height="2.6"/></g>
+  <rect x="41.6" y="95.6" width="8" height="1.8" rx="0.9" fill="#c2341e"/>
+
+  <!-- the panel: header with Agent / Board, then the focused agent's tab -->
+  <rect x="113" width="47" height="100" fill="#1e2230"/>
+  <rect x="113" width="47" height="7" fill="#f2ede4"/><rect x="113" y="7" width="47" height="0.4" fill="#d8cfc0"/>
+  <rect x="115" y="1.6" width="22" height="3.8" rx="1" fill="#ede6da"/>
+  <rect x="115.4" y="2" width="8" height="3" rx="0.8" fill="#fbf8f2"/>
+  <g fill="#574f45"><rect x="116.6" y="3.1" width="5.6" height="0.8" fill="#24201b"/><rect x="125" y="3.1" width="3" height="0.8"/><rect x="130.4" y="3.1" width="4.4" height="0.8"/></g>
+  <rect x="140" y="3.1" width="12" height="0.8" fill="#24201b"/>
+  <path d="M155.6 2.4 l2 2 M157.6 2.4 l-2 2" stroke="#574f45" stroke-width="0.5"/>
+  <g fill="#d2d4d9" opacity="0.78">
+    <rect x="116" y="11" width="22" height="1"/><rect x="116" y="14" width="34" height="1"/><rect x="116" y="17" width="28" height="1"/>
+    <rect x="120" y="23" width="30" height="1"/><rect x="120" y="26" width="24" height="1"/><rect x="120" y="29" width="33" height="1"/>
+    <rect x="116" y="38" width="36" height="1"/><rect x="116" y="41" width="20" height="1"/>
+    <rect x="120" y="47" width="26" height="1"/><rect x="120" y="50" width="31" height="1"/><rect x="120" y="53" width="18" height="1"/>
+  </g>
+  <g>
+    <rect x="116" y="23" width="2" height="1" fill="#c99a64"/><rect x="116" y="47" width="2" height="1" fill="#c99a64"/>
+    <rect x="116" y="32" width="10" height="1" fill="#a6bd91"/><rect x="127.4" y="32" width="14" height="1" fill="#96b2d7"/>
+    <rect x="116" y="56" width="8" height="1" fill="#dc8c95"/>
+  </g>
+  <rect x="115" y="88" width="43" height="8" rx="1.4" fill="none" stroke="#3a332c" stroke-width="0.6"/>
+  <rect x="117.4" y="91.6" width="1.4" height="1" fill="#c99a64"/><rect x="120.4" y="91.4" width="1" height="1.6" fill="#d2d4d9"/>
+</svg>

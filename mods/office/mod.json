@@ -1,0 +1,15 @@
+{
+  "place": "none",
+  "focusable": true,
+  "palette": [
+    { "title": "Office: Switch 3D or Classic view", "command": "office.scene" },
+    { "title": "Office: New space", "command": "office.new-space" },
+    { "title": "Office: Settings", "command": "office.settings", "words": "office.json name owners refresh motion colours colors" },
+    { "title": "Office: Show or hide model quota", "command": "office.quota", "words": "usage quota limits models weekly five-hour" },
+    { "title": "Office: Rename or close this space", "command": "office.space-menu" },
+    { "title": "Office: Fit the room", "command": "office.fit" },
+    { "title": "Office: Focus the active desk", "command": "office.focus-desk" },
+    { "title": "Office: Orbit left", "command": "office.orbit-left" },
+    { "title": "Office: Orbit right", "command": "office.orbit-right" }
+  ]
+}
