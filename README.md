@@ -26,7 +26,7 @@ A layout and mod for [Herdr](https://herdr.dev) that turns your coding agents in
 Paste this into the coding agent you use with Herdr:
 
 ```text
-Read ~/.config/herdr-app/AGENTS.md, then add this layout: herdr.dev/layouts/rocalto/office
+Read ~/.config/herdr-app/AGENTS.md, then add this layout: herdr.dev/layouts/rocalto/herdr-office
 ```
 
 Your agent reads the files first, installs the layout next to yours and switches to it. Your own layout stays as it is.
