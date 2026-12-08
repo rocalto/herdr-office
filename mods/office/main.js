@@ -2,14 +2,12 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, spaces, props, run, exec, setAgentOrder, knownAgents, layout, focused, nextCommand, panes, terminals, shared, setShared,
   checking, window as appWindow, readTextFile, appHome, home, layoutOptions, settings, pickFolder, openOverlay, closeOverlay } from "herdr";
-import { UI, TYPE, ART, txt, look, person, deskLook, spr, tint, at, ZONES, CATS } from "./art.js";
+import { UI, TYPE, ART, txt, ZONES, CATS } from "./art.js";
 import { oneOf, carpetColours } from "./seeded.js";
 import { waypoint, spotTaken, othersAhead, stepAlong, stepTrip, chooseOuting, catPauseMs, PATIENCE } from "./walk.js";
 import { appearanceWatcher } from "./look.js";
-import { shadeRoom } from "./roomlight.js";
-import { WALL_H } from "./art/sprites.js";
 import { placePlaques, plaqueItem, plaqueWidth, needWords, newSpaceItem, PLAQUE_H } from "./plaques.js";
-import { fitOffice, toScreen, seatOf, aisleOf, route, facingOf, drawOrder, viewOrder, BODY_REACH, placeOf, wallPlan, stackLabels, walkPosition, newSpaceSpot, deskFootprint, bodyFootprint } from "./iso.js";
+import { fitOffice, seatOf, aisleOf, route, facingOf, viewOrder, BODY_REACH, placeOf, wallPlan, stackLabels, walkPosition, newSpaceSpot, deskFootprint, bodyFootprint } from "./iso.js";
 import { OVERVIEW, eyeOf, fitPerspective, magnify, orbit, pan, project, anchorFocus, deskFocus, zoneOverview, seatAim, zoneAim, moveTo, nudge, grab, aimAt, advance, destination, resting } from "./camera.js";
 import { drawScenePiece, sceneFurniture, quotaKey, boardCaptionPoint, whiteboardHitBox } from "./scene.js";
 import { FRAME_MS, frameClock, sceneBusy } from "./frames.js";
@@ -48,73 +46,10 @@ function demoQuotaNow(now = Date.now()) {
 const NARROW = 900; // below this floor width the spaces card shows one summary line
 const WALK = 0.0016, CAT_WALK = 0.0011; // cells per ms
 const canWalk = (a) => a.status === "idle" || a.status === "done";
-// A walker or the cat glides to its next waypoint over the leg's time (the Classic view; GPUI animates it).
-const glide = (el, ms) => ["left", "top"].reduce((e, side) => e.transition(side, { duration: ms, easing: "linear" }), el);
 // The agent an empty desk or a new space starts: the first one installed, as Herdr's own menu orders them.
 const agentToStart = async () => { for (const agent of await knownAgents()) if (agent.installed) return agent; return null; };
-const POSE = { working: "sit-work", idle: "sit-idle", done: "sit-done", blocked: "sit-ask" };
 const STATUS_WORD = { working: "Working", blocked: "Needs you", done: "Done", idle: "Idle" };
 const TAG_H = 22, TAG_MAX = 170; // a name tag's height and widest
-const SCENE_PREF = "office.scene";
-
-// The room's shell (floor, carpets, walls and what hangs on them) changes only with the plan, the
-// hour and the door: a retained view of its own, rebuilt only then.
-class Room extends View {
-  init(p) { this.p = p; }
-  update(p) { this.p = p; }
-  render() { return drawRoom(this.p); }
-}
-
-function drawRoom(p) {
-  {
-    const { w, h, g, zones, hour, minute, door, mood } = p;
-    const k = g.k, P = (x, y, z = 0) => toScreen(g, x, y, z), out = [];
-    const cell = (name, x, y) => { const [sx, sy] = P(x, y); return at(sx, sy).child(spr(name, k, mood)); };
-    for (let x = 0; x < g.W; x++) for (let y = 0; y < g.D; y++) out.push(cell(`floor-${(x * 7 + y * 3 + (x * y) % 5) % 4}`, x, y));
-    for (const z of zones) {
-      for (let x = z.x; x < z.x + z.w; x++) for (let y = z.y; y < z.y + z.d; y++) {
-        const [sx, sy] = P(x, y), el = at(sx, sy).child(tint("carpet-mask", z.color, k, mood)).child(spr("carpet-weave", k, mood));
-        if (y === z.y) el.child(spr("carpet-edge-n", k, mood));
-        if (y === z.y + z.d - 1) el.child(spr("carpet-edge-s", k, mood));
-        if (x === z.x) el.child(spr("carpet-edge-w", k, mood));
-        if (x === z.x + z.w - 1) el.child(spr("carpet-edge-e", k, mood));
-        out.push(el);
-      }
-    }
-    const wp = wallPlan(g.W, g.D), sky = mood;
-    const rightAt = {};
-    for (const [key, x] of Object.entries(wp.right)) if (x != null) rightAt[x] = key === "board" ? "wall-r-board-0" : key === "art" ? "wall-r-art" : `wall-r-window-${sky}`;
-    if (wp.right.board != null) rightAt[wp.right.board + 1] = "wall-r-board-1";
-    for (let y = g.D - 1; y >= 0; y--) {
-      const name = y === wp.left.door ? (door ? "wall-l-door-open" : "wall-l-door") : y === wp.left.clock ? "wall-l-clock" : y === wp.left.cork ? "wall-l-cork" : "wall-l";
-      out.push(cell(name, 0, y));
-    }
-    for (let x = 0; x < g.W; x++) out.push(cell(rightAt[x] ?? "wall-r", x, 0));
-    out.push(cell("wall-corner", 0, 0));
-    // The clock's hands, as dots along each hand on the wall's plane.
-    if (wp.left.clock != null) {
-      const cy = wp.left.clock + 0.5, m = minute / 60, hr = ((hour % 12) + m) / 12;
-      const hand = (turn, dots, size, color) => {
-        const angle = turn * 2 * Math.PI;
-        for (let dot = 1; dot <= dots; dot++) {
-          const reach = dot / dots, [sx, sy] = P(0, cy + Math.sin(angle) * 0.17 * reach, 72 + Math.cos(angle) * 7.2 * reach);
-          out.push(div().absolute().left(sx - size / 2).top(sy - size / 2).size(size).bg(color));
-        }
-      };
-      hand(hr, 4, Math.max(1.5, 1.6 * k), shadeRoom("#2a2622", mood));
-      hand(m, 6, Math.max(1, 1.1 * k), shadeRoom("#c2341e", mood));
-    }
-    return div().absolute().left(0).top(0).w(w).h(h).bg(shadeRoom(UI.backdrop, mood)).children(out);
-  }
-}
-
-// One workstation, retained: desk, monitor in its state, chair, and the worker when they are at it.
-// It rebuilds only when its own agent, the scale or the night changes, not on every walker step.
-class Desk extends View {
-  init(p) { this.p = p; }
-  update(p) { this.p = p; }
-  render() { return this.p.owner.deskEl(this.p); }
-}
 
 // Projection and painting run in separate retained views. Moving creatures leave the
 // room and stationary workstations in place, and a single view stays within Herdr's script budget.
@@ -136,7 +71,6 @@ export default class Office extends View {
     this.activity = {};  // address → { report, at }: when its agent last reported something new (noteActivity)
     this.stalled = new Map(); // address → how long a working agent has been Stalled (detectStalledAgents)
     this.geo = null;
-    this.sceneMode = shared(SCENE_PREF) === "classic" ? "classic" : "3d";
     this.view = { current: OVERVIEW, target: OVERVIEW }; // camera.js: drawn at current, easing to target
     this.viewAt = 0; // when the view last advanced
     this.cameraTarget = null; // { address, aim } or { key, aim }: the desk or zone the camera follows, and where it was
@@ -148,9 +82,6 @@ export default class Office extends View {
     this.hover = null;
     this.clock = { minute: null, second: null }; // the last ones stepWalkers saw
     this.cat = { coat: CATS[this.seed % CATS.length], path: null, i: 0, until: 0 }; // a mover (walk.js)
-    this.deskSlots = [];  // per desk: its props (deskEl), as the last render laid them out
-    this.deskViews = [];  // per desk: its retained view, made and updated from the timer (never from render)
-    this.deskKeys = [];
     // Every copy reads office.json (saving it reloads the mod, so edits apply at once). The first to
     // find none copies office.example.json there (readOffice), so a new install shows the made-up company.
     this.office = { ...parseOffice(null), error: null };
@@ -199,7 +130,6 @@ export default class Office extends View {
         }
         else if (c === "board") openBoard();
         else if (c === "refresh") this.refresh("manual", cx);
-        else if (c === "scene") this.toggleScene(cx);
         else if (c === "fit") this.resetCamera(cx);
         else if (c === "focus-desk") this.focusCamera(cx);
         else if (c === "orbit-left" || c === "orbit-right") {
@@ -224,7 +154,6 @@ export default class Office extends View {
         cx.notify();
       }
     });
-    this.roomView = cx.new(Room, this.roomProps());
     this.boardView = cx.new(WallBoard, this.boardProps());
     // GitHub: only this (room) copy fetches, publishing through shared values. Persisted data counts
     // as the last attempt, so a restart waits out refreshMinutes like any other tick.
@@ -243,8 +172,7 @@ export default class Office extends View {
       const { flipped } = this.lookNow();
       const s = this.snap(true);
       this.watchPanel(cx); this.mapRepos(cx); this.fetchUsage(cx); this.syncOrder();
-      if (this.sceneMode === "classic") this.syncRoom();
-      this.syncBoard(); this.syncDesks(cx);
+      this.syncBoard();
       // Both always run (no short-circuit): each keeps its own record up to date.
       const timedSince = this.trackSince(s.list, s.places, Date.now()), timedStall = this.trackStalls(s.list, s.terminals, Date.now());
       const timed = timedSince || timedStall;
@@ -252,28 +180,27 @@ export default class Office extends View {
       // redrawn; the retained views, the keyboard rules and how long each agent has waited carry on.
       const visible = appWindow()?.visible !== false, shown = visible && !this.wasVisible;
       this.wasVisible = visible;
-      const motion = visible && this.stepWalkers(s.list), scene = this.sceneMode === "3d" && this.updatePerspective(cx);
+      const motion = visible && this.stepWalkers(s.list), scene = this.updatePerspective(cx);
       if (!visible && !scene) return;
       // A desk view reports hover to the room; the room draws the note on its next look.
       const hoverMoved = this.hover !== this.hoverDrawn;
       if (motion || scene || timed || hoverMoved || shown || flipped) { this.ownRender = true; cx.notify(); }
     });
     // Walkers and the cat between corners, drawn every 42 ms, and only while one of them is mid-leg
-    // (or a scene is still to be drawn or released): an idle office runs no frame timer at all.
+    // (or a scene is still to be drawn): an idle office runs no frame timer at all.
     // updatePerspective wakes it when something wants frames, so a walk the look starts (tick runs
-    // before it), a scene switch or a window shown again restarts it at once. An eased camera move
+    // before it) or a window shown again restarts it at once. An eased camera move
     // is stepped here too, until the view rests.
     this.frames = frameClock(cx.timer, FRAME_MS, (cx) => {
       const now = Date.now();
-      if (this.sceneMode !== "3d") { if (this.sceneViews.size) this.syncScene(cx); }
-      else if ((this.advanceCamera(now) || this.framesWanted(now)) && this.updatePerspective(cx, now)) { this.ownRender = true; cx.notify(); }
+      if ((this.advanceCamera(now) || this.framesWanted(now)) && this.updatePerspective(cx, now)) { this.ownRender = true; cx.notify(); }
       return this.framesWanted(now);
     });
     this.frames.wake();
   }
 
   framesWanted(now) {
-    return sceneBusy({ mode: this.sceneMode, leftover: this.sceneViews.size, displayed: !!this.sceneDisplayed,
+    return sceneBusy({ displayed: !!this.sceneDisplayed,
       visible: this.wasVisible, calm: this.calm, movers: [this.cat, ...Object.values(this.trips)], easing: !resting(this.view) }, now);
   }
 
@@ -555,17 +482,6 @@ export default class Office extends View {
     if (order.join() !== this.agentOrder) { this.agentOrder = order.join(); setAgentOrder(order); }
   }
 
-  syncDesks(cx) {
-    const slots = this.deskSlots;
-    slots.forEach((slot, i) => {
-      const key = JSON.stringify(slot);
-      if (!this.deskViews[i]) { this.deskViews[i] = cx.new(Desk, { ...slot, owner: this }); this.deskKeys[i] = key; cx.notify(); }
-      else if (key !== this.deskKeys[i]) { this.deskKeys[i] = key; this.deskViews[i].set_props({ ...slot, owner: this }); }
-    });
-    for (const v of this.deskViews.splice(slots.length)) v.release();
-    this.deskKeys.length = slots.length;
-  }
-
   syncScene(cx) {
     const frame = this.scenePending;
     let changed = false;
@@ -630,21 +546,6 @@ export default class Office extends View {
     look.flipped = this.seeLook(look.dark);
     this.calm = look.calm;
     return (this.look = look);
-  }
-
-  roomProps() {
-    const { width: w, height: h } = this.size, g = this.geo, now = new Date();
-    const geo = g ? { W: g.W, D: g.D, k: g.k, ox: g.ox, oy: g.oy } : { W: 1, D: 1, k: 1, ox: 0, oy: 0 };
-    const { mood, dark } = this.look;
-    return { w, h, g: geo, zones: this.zones ?? [], hour: now.getHours(), minute: now.getMinutes(), door: this.door > Date.now(), mood, dark };
-  }
-
-  // The Classic room's shell is redrawn only when what it is drawn from (roomProps) reads differently.
-  syncRoom() {
-    const next = this.roomProps(), drawnFrom = JSON.stringify(next);
-    if (this.roomDrawnFrom === drawnFrom) return;
-    this.roomDrawnFrom = drawnFrom;
-    this.roomView.set_props(next);
   }
 
   // ---- walking ----------------------------------------------------------------------------------
@@ -845,73 +746,6 @@ export default class Office extends View {
 
   // ---- drawing ------------------------------------------------------------------------------------
 
-  // A desk's props: a few fields of its agent (or null for an empty desk), the slot index, scale,
-  // whether its worker is away, the room's light (mood) and space. Plain data, so a JSON key says when it changed.
-  deskSlot(a, i, k, away, zone) {
-    return { a: a ? { address: a.address, status: a.status, app: a.app ?? null, program: a.program ? { name: a.program.name ?? null } : null } : null,
-      i, k, away: !!away, zone: zone ?? null, demo: !!this.demo, calm: !!this.calm, mood: this.look.mood };
-  }
-
-  deskEl({ a, i, k, away, zone, demo, calm, mood }) {
-    const dl = deskLook(i, this.seed), status = a?.status ?? "off";
-    const el = div().relative().w(0).h(0);
-    el.child(spr("desk", k, mood));
-    if (dl.tower) el.child(spr("tower", k, mood));
-    el.child(spr("monitor", k, mood)).child(spr(`screen-${a ? (STATUS_WORD[status] ? status : "idle") : "off"}`, k, mood));
-    if (a && (status === "working" || status === "blocked" || status === "done")) {
-      const glow = spr(`glow-${status}`, k, mood);
-      if (!calm && status === "working") glow.id(`glow-${a.address}`).loop("opacity", { from: 0.55, to: 1, period: 1400 });
-      el.child(glow);
-    }
-    el.child(spr("keyboard", k, mood)).child(spr(dl.thing, k, mood));
-    const [sx, sy] = [(seatOf({ x: 0, y: 0 }).x - seatOf({ x: 0, y: 0 }).y) * 32 * k, (seatOf({ x: 0, y: 0 }).x + seatOf({ x: 0, y: 0 }).y) * 16 * k];
-    if (!a || away) {
-      el.child(spr("chair-empty", k, mood));
-    } else {
-      const lk = look(a), pose = POSE[status] ?? "sit-idle";
-      const body = at(sx, sy).id(`sit-${a.address}`).children(person(lk, pose, k, mood));
-      if (!calm && status === "working") body.loop("top", { from: sy, to: sy - Math.max(1, k * 0.8), period: lk.bob });
-      if (status === "blocked") {
-        el.child(spr("chair-turned", k, mood)).child(body);
-        const badge = at(sx, sy).child(spr("badge-ask", k, mood));
-        el.child(calm ? badge : badge.id(`ask-${a.address}`).loop("top", { from: sy, to: sy - 4 * k, period: 900 }));
-      } else {
-        el.child(spr("chair-seat", k, mood)).child(body).child(spr("chair-back", k, mood));
-      }
-    }
-    // The whole workstation is the click target: open its terminal, or start an agent at an empty one.
-    const hit = div().absolute().left(-30 * k).top(-80 * k).w(110 * k).h(150 * k).cursor_pointer();
-    if (!a) {
-      if (demo) return el;
-      return el.child(hit.id(`empty-${i}`).role("button").accessibility_label(withKey("Empty desk: start an agent here", hints().start))
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => this.startAgent(zone, cx)));
-    }
-    const word = (STATUS_WORD[status] ?? status).toLowerCase();
-    return el.child(hit.id(`desk-${a.address}`).role("button").accessibility_label(`${a.address}: ${word}. Open its terminal`)
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click(() => !demo && openOnAgent(a.address))
-      .on_hover((hov) => { this.hover = hov ? a.address : this.hover === a.address ? null : this.hover; }));
-  }
-
-  // A worker away from their desk, on a walkway.
-  walker(a, k) {
-    const t = this.trips[a.address], p = t.path[t.i], lk = look(a), id = `w-${a.address}`;
-    const there = t.phase === "stay", enter = t.phase === "arrive";
-    const spot = t.spot?.key, wallSpot = ["cooler", "coffee", "window", "board"].includes(spot);
-    const facing = enter ? "front-l" : there ? (wallSpot ? "back" : spot === "books" || spot === "door" ? "back-l" : "front") : p.facing;
-    const [x, y] = toScreen(this.geo, p.x, p.y), ms = enter || there ? 16 : p.ms, { mood } = this.look;
-    const body = div().absolute().left(0).top(0).children(person(lk, `stand-${facing}`, k, mood));
-    if (!there && !enter && !this.calm) body.id(`${id}-step`).loop("top", { from: 0, to: -1.5 * k, period: 300 });
-    return glide(at(x, y).id(id), ms)
-      .child(spr("person-shadow", k, mood)).child(body)
-      .when(there && spot === "chat", (e) => e.child(spr("bubble", k, mood)).child(this.bubbleText("…", k, mood)));
-  }
-
-  bubbleText(sym, k, mood) {
-    return div().absolute().left(-4 * k).top(-101 * k).w(24 * k).h(16 * k).flex().items_center().justify_center()
-      .child(txt(sym, Math.max(TYPE.small, Math.round(11 * k)), shadeRoom(UI.roomInk, mood), 600));
-  }
-
   // A name tag's words: the tab, and the state with how long it has held (the red tag says waiting, a
   // Stalled one says stalled), and its sub-agents' Rollup (rules.js workerTag).
   tagWords(a, now) {
@@ -920,13 +754,13 @@ export default class Office extends View {
       stalledMs: this.stalled.get(a.address) ?? null, subAgents: a.subAgents }) };
   }
 
-  // Where a worker's tag sits before collisions: centred on the seat, over the head (above the badge
-  // for a blocked worker), and its width as Geist 12 sets it (about 6.6 px a letter), capped.
-  tagBox(a, x, y, k, now) {
+  // Where a worker's tag sits before collisions: centred on x with its bottom at `bottom`, and its
+  // width as Geist 12 sets it (about 6.6 px a letter), capped.
+  tagBox(a, x, bottom, now) {
     const { name, state, rollup } = this.tagWords(a, now);
     const w = Math.min(TAG_MAX, 16 + (a.status === "blocked" ? 0 : 12) + name.length * 6.8 + 5 + state.length * 6.3
       + (rollup ? 15 + rollup.length * 6.3 : 0));
-    return { cx: x, bottom: y - (a.status === "blocked" ? 106 : 72) * k, w, h: TAG_H };
+    return { cx: x, bottom, w, h: TAG_H };
   }
 
   // A name tag over a worker's desk, even while the worker is away.
@@ -1056,17 +890,6 @@ export default class Office extends View {
       .child(txt(label, TYPE.small, UI.chromeInk, 500)).when(!!hint, (e) => e.child(txt(hint.label, TYPE.small, UI.chromeQuiet)));
   }
 
-  toggleScene(cx) {
-    this.sceneMode = this.sceneMode === "3d" ? "classic" : "3d";
-    this.scenePending = null;
-    this.sceneDisplayed = null;
-    this.cameraDrag = null;
-    this.hover = null;
-    if (!checking() && !this.demo) setShared(SCENE_PREF, this.sceneMode);
-    this.updatePerspective(cx);
-    cx.notify();
-  }
-
   // How camera moves run: pinned to the current floor plan, and snapping under reduced motion.
   cameraOptions() {
     const plan = this.plan, { width, height } = this.size;
@@ -1111,7 +934,7 @@ export default class Office extends View {
 
   focusCamera(cx) {
     const address = this.focusedAgent(), desk = address && this.seats[address];
-    if (!desk || this.sceneMode !== "3d") return;
+    if (!desk) return;
     const aim = seatAim(seatOf(desk)), toward = destination(this.view);
     this.cameraTarget = { address, aim };
     this.moveCamera(moveTo(this.view, deskFocus(toward, aim), this.cameraOptions()), cx);
@@ -1131,9 +954,7 @@ export default class Office extends View {
   }
 
   onCameraKey(e, cx) {
-    if (e.key === "v") this.toggleScene(cx);
-    else if (this.sceneMode !== "3d") return;
-    else if (e.key === "0") this.resetCamera(cx);
+    if (e.key === "0") this.resetCamera(cx);
     else if (e.key === "f") this.focusCamera(cx);
     else if (e.key === "=" || e.key === "+") this.zoomCamera(1.2, cx);
     else if (e.key === "-") this.zoomCamera(1 / 1.2, cx);
@@ -1179,7 +1000,6 @@ export default class Office extends View {
   }
 
   sceneToolbar() {
-    const is3d = this.sceneMode === "3d";
     const button = (id, label, description, active, action) => h_flex().id(`scene-${id}`).h(28).px(9).min_w(28).justify_center().items_center().rounded(5)
       .bg(active ? UI.toggleOn : "#00000000").hover((e) => e.bg(active ? UI.toggleOnHover : UI.chromeHover)).cursor_pointer()
       .role("button").accessibility_label(description).tooltip(description)
@@ -1187,13 +1007,10 @@ export default class Office extends View {
       .child(txt(label, TYPE.small, active ? UI.toggleInk : UI.chromeInk, 600));
     return h_flex().absolute().left(0).bottom(12).w_full().justify_center()
       .child(h_flex().gap(2).p(3).items_center().rounded(8).bg(UI.queue).border(1).border_color(UI.queueEdge)
-        .child(button("3d", "3D", "3D view (V)", is3d, (cx) => { if (!is3d) this.toggleScene(cx); }))
-        .child(button("classic", "Classic", "Classic view (V)", !is3d, (cx) => { if (is3d) this.toggleScene(cx); }))
-        .when(is3d, (e) => e.child(div().h(14).w(1).mx(2).bg(UI.divider))
-          .child(button("minus", "−", "Zoom out (minus)", false, (cx) => this.zoomCamera(1 / 1.2, cx)))
-          .child(button("plus", "+", "Zoom in (plus)", false, (cx) => this.zoomCamera(1.2, cx)))
-          .child(button("fit", "Fit", "Fit the office (0)", false, (cx) => this.resetCamera(cx)))
-          .child(button("desk", "Focus desk", "Focus the active agent's desk (F)", !!this.cameraTarget?.address, (cx) => this.focusCamera(cx)))));
+        .child(button("minus", "−", "Zoom out (minus)", false, (cx) => this.zoomCamera(1 / 1.2, cx)))
+        .child(button("plus", "+", "Zoom in (plus)", false, (cx) => this.zoomCamera(1.2, cx)))
+        .child(button("fit", "Fit", "Fit the office (0)", false, (cx) => this.resetCamera(cx)))
+        .child(button("desk", "Focus desk", "Focus the active agent's desk (F)", !!this.cameraTarget?.address, (cx) => this.focusCamera(cx))));
   }
 
   floorRoot() {
@@ -1212,20 +1029,20 @@ export default class Office extends View {
   // that none overlaps another: a crowded plaque moves down or up, then shrinks to its swatch and
   // count, then steps aside. `spots` are { zone, group, x, y }, each a point on the floor's front
   // edge under its zone; `add` is the "+ Space" point, or null.
-  plaques(spots, add, perspective) {
+  plaques(spots, add) {
     const items = spots.map(({ zone, group }, i) => {
       const people = group.agents, need = people.filter((a) => a.status === "blocked").length, work = people.filter((a) => a.status === "working").length;
       const size = plaqueWidth({ name: zone.name, need, work, count: people.length, menu: !this.demo && !!group.space });
-      return { ...plaqueItem(spots[i].x, spots[i].y, size, perspective), need, work };
+      return { ...plaqueItem(spots[i].x, spots[i].y, size), need, work };
     });
-    if (add) items.push(newSpaceItem(add.x, add.y, perspective));
+    if (add) items.push(newSpaceItem(add.x, add.y));
     const { width, height } = this.size;
     const spotsTaken = placePlaques(items, { top: 0, bottom: height - 18, left: 0, right: width });
     return spotsTaken.flatMap((p, i) => {
       if (!p) return [];
       const it = items[i], x = it.cx + p.dx, w = p.compact ? it.compact.w : it.w;
       if (i === spots.length) return [this.newSpacePlaque(x, p.y, w, p.compact)];
-      return [this.zonePlaque(spots[i].zone, spots[i].group, x, p.y, w, p.compact, it, perspective)];
+      return [this.zonePlaque(spots[i].zone, spots[i].group, x, p.y, w, p.compact, it)];
     });
   }
 
@@ -1233,7 +1050,7 @@ export default class Office extends View {
   // estimate in plaqueWidth falls short, and the box clips, so the plaque never takes more than its
   // placed room. A compact plaque shows only the swatch and the count that matters most: who needs
   // you, else who is working, else everyone.
-  zonePlaque(zone, group, x, y, w, compact, { need, work }, perspective) {
+  zonePlaque(zone, group, x, y, w, compact, { need, work }) {
     const people = group.agents, space = this.demo ? null : group.space;
     // A zone of a Herdr space has a ⋯ beside its plaque (and a right-click on it) for Herdr's space
     // menu: Rename, Close. A button of its own, so the plaque's click (focus the zone) never takes it.
@@ -1245,10 +1062,9 @@ export default class Office extends View {
       .child(txt("⋯", TYPE.small, UI.chromeInk, 600));
     return h_flex().absolute().left(Math.round(x - w / 2)).top(Math.round(y)).w(Math.ceil(w)).h(PLAQUE_H).overflow_hidden().justify_center().items_center()
       .child(h_flex().id(`zone-${group.key}`).min_w(0).h(PLAQUE_H).px(8).gap(7).items_center().rounded(6).bg(UI.rail).border(1).border_color(UI.queueEdge)
-        .when(perspective, (e) => e.role("button").accessibility_label(`Focus ${zone.name}`)
-          .cursor_pointer().hover((el) => el.bg(UI.queueEdge)).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .on_click((_e, cx) => this.zoneCamera(group.key, zone, cx)))
-        .when(!perspective && compact, (e) => e.accessibility_label(zone.name))
+        .role("button").accessibility_label(`Focus ${zone.name}`)
+        .cursor_pointer().hover((el) => el.bg(UI.queueEdge)).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => this.zoneCamera(group.key, zone, cx))
         .when(!!space, (e) => e.on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.spaceMenu(space); }))
         .child(div().flex_none().size(9).rounded(2).bg(zone.color))
         .when(compact, (e) => e.child(need > 0
@@ -1359,7 +1175,9 @@ export default class Office extends View {
       parts.push(slot(`walker-${walker.a.address}`, { kind: "walker", walker }, key, walker.x, walker.y, bodyFootprint(walker.x, walker.y)));
     }
     parts.push(slot("cat", { kind: "cat" }, JSON.stringify(cat), cat.x, cat.y, bodyFootprint(cat.x, cat.y)));
-    return viewOrder(parts, eyeOf(camera));
+    // The building round the office (scene.js worldPiece): what the office can hide first, under the
+    // backdrop's piece of it, and what can only hide the office last.
+    return [slot("world-back", { kind: "world", side: "back" }, ""), ...viewOrder(parts, eyeOf(camera)), slot("world-front", { kind: "world", side: "front" }, "")];
   }
 
   floorPlan(list, zones, now) {
@@ -1371,7 +1189,7 @@ export default class Office extends View {
     const counts = groups.map((g) => g.agents.length), key = `${width},${height}:${counts.join()}`;
     if (key !== this.planKey) {
       this.planKey = key;
-      this.plan = fitOffice(counts, width, height, { wallH: WALL_H, pad: 16, maxK: 2 });
+      this.plan = fitOffice(counts, width, height, { pad: 16 });
     }
     const geo = this.plan;
     this.zones = geo.zones.map((z, i) => ({ x: z.x, y: z.y, w: z.w, d: z.d, color: ZONES[groups[i].color], name: groups[i].name }));
@@ -1408,7 +1226,6 @@ export default class Office extends View {
   }
 
   updatePerspective(cx, now = Date.now()) {
-    if (this.sceneMode !== "3d") { this.wakeFrames(now); return false; }
     const { list, zones } = this.zonesNow(), { geo, desks, groups } = this.floorPlan(list, zones, now);
     this.scenePending = this.preparePerspective(geo, desks, groups, list, now, new Date());
     const changed = this.syncScene(cx);
@@ -1438,7 +1255,7 @@ export default class Office extends View {
       const p = view(d.x + 1, d.y + 0.9, 0.69), a = d.a;
       if (a) {
         const s = seatOf(d), head = view(s.x, s.y, a.status === "blocked" ? 1.68 : 1.5);
-        if (visible(head, 55)) tags.push({ a, box: { ...this.tagBox(a, head.x, head.y, 1, now), bottom: head.y - 6 } });
+        if (visible(head, 55)) tags.push({ a, box: this.tagBox(a, head.x, head.y - 6, now) });
       }
       if (this.demo || !visible(p, 80)) continue;
       targets.push({ p, key: a ? `desk-${a.address}` : `empty-${i}`, label: a ? `${a.name}: ${STATUS_WORD[a.status] ?? a.status}. Open it`
@@ -1460,7 +1277,7 @@ export default class Office extends View {
     });
     const lastZone = zones.at(-1), add = lastZone && !this.demo
       && view(newSpaceSpot({ zones }), camera.view[1] < -0.15 ? lastZone.y - 0.25 : lastZone.y + lastZone.d + 0.48, 0.02);
-    const plaques = this.plaques(spots, add && visible(add, 15) ? add : null, true);
+    const plaques = this.plaques(spots, add && visible(add, 15) ? add : null);
     const chats = walkers.flatMap((a) => {
       if (!a.chatting) return [];
       const p = view(a.x, a.y, 1.82);
@@ -1517,73 +1334,11 @@ export default class Office extends View {
     }
     // props.demo fills the desks with sample workers in every state (for previews).
     const { list, zones } = this.zonesNow();
-    const { width: w, height: h } = this.size, now = new Date(), ts = Date.now();
-    if (this.sceneMode === "3d") {
-      this.deskSlots = [];
-      if (!this.sceneDisplayed) {
-        const { geo, desks, groups } = this.floorPlan(list, zones, ts);
-        this.scenePending = this.preparePerspective(geo, desks, groups, list, ts, now);
-      }
-      return this.perspectiveFloor(list, ts);
+    const now = new Date(), ts = Date.now();
+    if (!this.sceneDisplayed) {
+      const { geo, desks, groups } = this.floorPlan(list, zones, ts);
+      this.scenePending = this.preparePerspective(geo, desks, groups, list, ts, now);
     }
-    const { geo, groups, desks, taken } = this.floorPlan(list, zones, ts);
-    const k = geo.k, P = (x, y, z = 0) => toScreen(geo, x, y, z), { mood } = this.look;
-
-    this.deskSlots = desks.map((d, i) => this.deskSlot(d.a, i, k, d.a && this.trips[d.a.address], d.zoneKey));
-    const deskAt = (d, i) => {
-      const view = this.deskViews[i], slot = this.deskSlots[i];
-      const [x, y] = P(d.x, d.y);
-      return at(x, y).child(view && this.deskKeys[i] === JSON.stringify(slot) ? view : this.deskEl({ ...slot, owner: this }));
-    };
-    // Everything that stands on the floor, in painter's order.
-    const things = desks.map((d, i) => ({ x0: d.x, y0: d.y, x1: d.x + 2, y1: d.y + 2, el: () => deskAt(d, i) }));
-    const prop = (name, x, y, x1, y1, ax = x, ay = y) => things.push({ x0: x, y0: y, x1, y1, el: () => { const [sx, sy] = P(ax, ay); return at(sx, sy).child(spr(name, k, mood)); } });
-    prop("bookcase", 0, 0.06, 0.4, 1.94, 0, 0);
-    prop("coffee", geo.W - 2 + 0.1, 0.1, geo.W - 1.1, 0.9, geo.W - 2, 0);
-    prop("cooler", geo.W - 1 + 0.3, 0.3, geo.W - 0.3, 0.7, geo.W - 1, 0);
-    prop("plant", geo.W - 1 + 0.25, geo.D - 1 + 0.25, geo.W - 0.25, geo.D - 0.25, geo.W - 1, geo.D - 1);
-    if (geo.D >= 8) prop("sofa", 0, geo.D - 2, 0.9, geo.D, 0, geo.D - 2);
-    for (const a of list) {
-      const t = this.trips[a.address];
-      if (!t) continue;
-      const q = t.path[t.i];
-      things.push({ x0: q.x - 0.2, y0: q.y - 0.2, x1: q.x + 0.2, y1: q.y + 0.2, el: () => this.walker(a, k) });
-    }
-    const c = this.cat;
-    const cp = c.path?.[c.i] ?? { x: 1, y: geo.hLanes.at(-1), ms: 16 };
-    things.push({ x0: cp.x - 0.15, y0: cp.y - 0.15, x1: cp.x + 0.15, y1: cp.y + 0.15, el: () => {
-      const [x, y] = P(cp.x, cp.y), walking = c.path && !c.resting, left = cp.facing === "back-l" || cp.facing === "front-l";
-      const name = walking ? (left ? "cat-walk-l" : "cat-walk") : "cat-sit";
-      // Only a leg in progress animates: a new or resting cat is placed at once (GPUI animates a new
-      // element from the origin, so a long duration would show it crossing the walls).
-      const ms = walking ? cp.ms : 16;
-      return at(x, y).id("cat").when(!this.calm, (e) => glide(e, ms))
-        .child(tint(`${name}-mask`, c.coat, k, mood)).child(spr(`${name}-ink`, k, mood));
-    } });
-
-    const tags = taken.map((d) => { const st = seatOf(d), [x, y] = P(st.x, st.y); return { a: d.a, box: this.tagBox(d.a, x, y, k, ts) }; });
-    const hd = taken.find((d) => d.a.address === this.hover), hovered = hd?.a, addAt = P(newSpaceSpot(geo), geo.D);
-    this.hoverDrawn = this.hover;
-    return this.floorRoot()
-      // The retained room once the timer has handed it this plan, else drawn inline.
-      .child(this.roomDrawnFrom === JSON.stringify(this.roomProps()) ? this.roomView : drawRoom(this.roomProps()))
-      // The room, desks, workers and cat are lit for the mood (dusk, night) colour by colour with
-      // roomlight.js shadeRoom, the 3D view's mixOklab, so they keep their colour as they darken.
-      .children(drawOrder(things).map((t) => t.el()))
-      // Zone plaques, name tags and the HUD are not lit: they are read, not part of the room.
-      .children(this.plaques(this.zones.flatMap((z, i) => {
-        if (!z.name) return [];
-        const [x, y] = P(z.x + z.w / 2, geo.D);
-        return [{ zone: z, group: groups[i], x, y }];
-      }), this.demo ? null : { x: addAt[0], y: addAt[1] }, false))
-      .children(this.floorTags(tags, ts))
-      .child(this.queueCard(list, ts))
-      .child(this.boardView)
-      .child(this.sceneToolbar())
-      .when(!!hovered, (e) => {
-        const s = seatOf(hd), [x, y] = P(s.x, s.y);
-        return e.child(this.hoverNote(hovered, x + 40 * k, y - 110 * k, ts));
-      })
-      .children(this.quotaCardEl());
+    return this.perspectiveFloor(list, ts);
   }
 }

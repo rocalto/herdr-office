@@ -2,7 +2,6 @@
   "place": "none",
   "focusable": true,
   "palette": [
-    { "title": "Office: Switch 3D or Classic view", "command": "office.scene" },
     { "title": "Office: New space", "command": "office.new-space" },
     { "title": "Office: Settings", "command": "office.settings", "words": "office.json name owners refresh motion colours colors" },
     { "title": "Office: Show or hide model quota", "command": "office.quota", "words": "usage quota limits models weekly five-hour" },

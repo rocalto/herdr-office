@@ -5,7 +5,7 @@ const dot = (v, x, y, z) => v[0] * x + v[1] * y + v[2] * z;
 const verticalInsets = (height) => [Math.min(88, height * 0.19), Math.min(66, height * 0.18)];
 
 export const PITCH = Object.freeze([18, 78]);
-export const ZOOM = Object.freeze([0.65, 5]);
+export const ZOOM = Object.freeze([0.45, 5]); // out far enough to take in the building round the office (world.js)
 export const OVERVIEW = Object.freeze({ yaw: 40, pitch: 37, zoom: 1, panX: 0, panY: 0 });
 
 const wrap = (degrees) => (degrees % 360 + 360) % 360;

@@ -62,17 +62,16 @@ export function plaqueWidth({ name, need = 0, work = 0, count = 0, menu = false 
   return { w: SHELL + 7 + name.length * CH + tail + extra, compact: SHELL + short + extra };
 }
 
-// A zone plaque for placePlaques, centred on screen point (x, y) just outside the floor's front edge.
-// The classic view drops it by a quarter of its width, which clears the 2:1 slope of that edge; the
-// perspective view stands it just below the point.
-export function plaqueItem(x, y, size, perspective) {
-  const drop = (w) => y + (perspective ? 8 : w / 4 + 4);
-  return { cx: x, y: drop(size.w), w: size.w, h: PLAQUE_H, compact: { y: drop(size.compact), w: size.compact } };
+// A zone plaque for placePlaques, centred on screen point (x, y) just outside the floor's front edge,
+// standing just below the point.
+export function plaqueItem(x, y, size) {
+  const at = y + 8;
+  return { cx: x, y: at, w: size.w, h: PLAQUE_H, compact: { y: at, w: size.compact } };
 }
 
 // The room's "+ Space" plaque for placePlaques, at screen point (x, y) in the lounge. Its compact
 // form is a bare "+".
-export function newSpaceItem(x, y, perspective) {
-  const at = y + (perspective ? 8 : 18);
+export function newSpaceItem(x, y) {
+  const at = y + 8;
   return { cx: x, y: at, w: NEW_SPACE_W, h: PLAQUE_H, compact: { y: at, w: 8 * 2 + 2 + CH } };
 }

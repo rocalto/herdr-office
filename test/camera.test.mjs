@@ -93,7 +93,7 @@ test("zoom eases in log space and pan and focus ease with it", () => {
 test("isSettled: a transition rests on the exact target within a second, then stepping is a no-op", () => {
   const cases = [
     [OVERVIEW, deskFocus(OVERVIEW, [8, 6, 0.8])],
-    [{ ...OVERVIEW, yaw: 300, pitch: 18, zoom: 0.65, panX: -200, panY: 90 }, { ...OVERVIEW, yaw: 10, pitch: 78, zoom: 5 }],
+    [{ ...OVERVIEW, yaw: 300, pitch: 18, zoom: 0.45, panX: -200, panY: 90 }, { ...OVERVIEW, yaw: 10, pitch: 78, zoom: 5 }],
     [OVERVIEW, orbit(OVERVIEW, 36, 0)],
   ];
   for (const [from, to] of cases) {
@@ -135,7 +135,7 @@ test("createTransition normalises the target and starts from the current state",
 
 test("presets stay inside the pitch and zoom bounds and never clip the near plane", () => {
   assert.deepEqual(PITCH, [18, 78]);
-  assert.deepEqual(ZOOM, [0.65, 5]);
+  assert.deepEqual(ZOOM, [0.45, 5]);
   const desks = [[0.5, 0.5, 0.8], [plan.W / 2, plan.D / 2, 0.8], [plan.W - 0.5, plan.D - 0.5, 0.8]];
   for (const yaw of [0, 45, 135, 225, 315]) for (const pitch of [18, 37, 78]) {
     const from = { ...OVERVIEW, yaw, pitch, zoom: 3.3, panX: 50, panY: -20 };
@@ -163,9 +163,9 @@ test("presets stay inside the pitch and zoom bounds and never clip the near plan
 
 test("stepCamera clamps a target outside the bounds, reduced or not", () => {
   const wild = { ...OVERVIEW, pitch: 99, zoom: 0.1 };
-  assert.deepEqual(stepCamera(OVERVIEW, wild, FRAME, { reduced: true }), { ...OVERVIEW, pitch: 78, zoom: 0.65 });
+  assert.deepEqual(stepCamera(OVERVIEW, wild, FRAME, { reduced: true }), { ...OVERVIEW, pitch: 78, zoom: 0.45 });
   let s = OVERVIEW;
-  for (let i = 0; i < 300; i++) { s = stepCamera(s, wild, FRAME); assert.ok(s.pitch <= 78 && s.zoom >= 0.65); }
+  for (let i = 0; i < 300; i++) { s = stepCamera(s, wild, FRAME); assert.ok(s.pitch <= 78 && s.zoom >= 0.45); }
 });
 
 test("anchorFocus pins the framing to a point, so Fit ↔ Focus desk eases the aim instead of jumping", () => {

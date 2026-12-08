@@ -1,9 +1,10 @@
 import { Background, PathBuilder, div } from "gpui-kit";
 import { deskLook, look } from "./art.js";
 import { mixOklab as mix } from "./look.js";
-import { project } from "./camera.js";
+import { project, eyeOf } from "./camera.js";
 import { createDepthBatcher, depthSort, seatOf, wallPlan } from "./iso.js";
 import { BOARD_LOOK } from "./usage.js";
+import { worldPlan, cutAway, inFront, hazeAt, CUT, STOREY, FACADE_STOREYS, WORLD_COLOURS as WC } from "./world.js";
 
 const WALL = 2.54;
 const TAU = Math.PI * 2;
@@ -51,9 +52,11 @@ const depthBatches = createDepthBatcher();
 
 // Fixed layers use a common floor plane; raised objects are sorted by camera depth.
 // Each output path can carry several consecutive opaque faces of the same color.
-function painter(camera, mood) {
-  const layers = [[], [], [], []];
-  const surfaces = [], shades = SHADE_CACHE.get(mood);
+// haze: the colour far things fade into (world.js hazeAt says how far). flush() closes a stage: what
+// was drawn before it is painted under everything drawn after, whatever their depths.
+function painter(camera, mood, haze = null) {
+  let layers = [[], [], [], []], surfaces = [];
+  const done = [], shades = SHADE_CACHE.get(mood);
   const width = camera.width, height = camera.height;
   const visible = AXES.flatMap((normal, i) => dot(normal, camera.view) > 0.001 ? [i] : []);
   const projected = (verts, color, anchor, bias = 0) => {
@@ -82,8 +85,37 @@ function painter(camera, mood) {
     }
     return result;
   };
+  const hazed = (color, amount) => {
+    if (!amount || !haze) return color;
+    const key = `${color}~${amount}~${haze}`;
+    let result = shades.get(key);
+    if (!result) shades.set(key, result = mix(color, haze, amount));
+    return result;
+  };
+  const collect = () => {
+    const out = [];
+    const runs = (faces) => {
+      let run = [], color = "";
+      for (const face of faces) {
+        if (face.color !== color || color.length === 9) {
+          if (run.length) out.push({ run, color });
+          run = []; color = face.color;
+        }
+        run.push(face.points);
+      }
+      if (run.length) out.push({ run, color });
+    };
+    runs(layers[0]); runs(layers[1]);
+    out.push(...depthBatches(layers[2], width, height, 24));
+    runs(layers[3]);
+    out.push(...depthBatches(depthSort(surfaces), width, height));
+    return out;
+  };
   return {
     visible,
+    // A colour lit as a face with this normal is, then hazed by amount (0 to 1).
+    tone: (color, amount = 0, normal = null) => hazed(normal ? shade(color, normal) : color, amount),
+    flush() { done.push(...collect()); layers = [[], [], [], []]; surfaces = []; },
     detail: camera.focal / camera.distance >= 69,
     distant: camera.focal / camera.distance < 27,
     onScreen(x, y, z, radius) {
@@ -94,34 +126,16 @@ function painter(camera, mood) {
       const face = projected(points, color);
       if (face) layers[level].push(face);
     },
-    face(points, color, light = true, normal, anchor, bias) {
+    face(points, color, light = true, normal, anchor, bias, amount = 0) {
       if (!normal) {
         normal = unit(cross(sub(points[1], points[0]), sub(points[2], points[0])));
         if (dot(normal, camera.view) <= 0.001) return;
       }
-      const face = projected(points, light ? shade(color, normal) : color, anchor, bias);
+      const face = projected(points, hazed(light ? shade(color, normal) : color, amount), anchor, bias);
       if (face) surfaces.push(face);
     },
     // What to paint, in order: [{ run, color }], each run a list of polygons in screen px.
-    paints() {
-      const out = [];
-      const runs = (faces) => {
-        let run = [], color = "";
-        for (const face of faces) {
-          if (face.color !== color || color.length === 9) {
-            if (run.length) out.push({ run, color });
-            run = []; color = face.color;
-          }
-          run.push(face.points);
-        }
-        if (run.length) out.push({ run, color });
-      };
-      runs(layers[0]); runs(layers[1]);
-      out.push(...depthBatches(layers[2], width, height, 24));
-      runs(layers[3]);
-      out.push(...depthBatches(depthSort(surfaces), width, height));
-      return out;
-    },
+    paints: () => done.length ? [...done, ...collect()] : collect(),
   };
 }
 
@@ -176,8 +190,8 @@ function floor(draw, camera, W, D, zones, mood) {
       draw.flat([a[i], a[j], b[j], b[i]], i % 2 ? mix(color, mood.light, 0.11) : color, 0);
     }
   };
-  edge(-0.36, -0.09, "#353439");
-  edge(-0.10, 0, mood.floor[0]);
+  // The storey's floor runs on round the office (world.js), so only a sliver of its boards shows.
+  edge(-0.03, 0, mix(mood.floor[0], mood.ink, 0.2));
   draw.flat(plane(0, 0, W, D), mix(mood.floor[0], mood.ink, 0.34), 0);
   const slats = mood.floor.map(() => []);
   const plank = draw.detail ? 0.42 : 0.66;
@@ -757,6 +771,117 @@ function walkerGeometry(draw, { a, x, y, facing, phase, step }, calm) {
   worker(draw, a, x, y, FORWARD[facing] ?? [0, 1], false, motion);
 }
 
+// ---- The building round the office (world.js) ----
+// Drawn as two pieces. "back" holds everything the office can hide: the skyline, the storeys below
+// seen through the atrium, the storey's floor, and what stands behind the office from this eye; it
+// is painted first, over the backdrop. "front" holds what can only hide the office (the façade under
+// the slab's near edges, and what stands between the eye and the office, its walls cut to stubs);
+// it is painted last. Each stage is closed with flush(), so a storey below never paints over the floor.
+const NIGHT_LIT = { day: 0, dusk: 0.5, night: 1 };
+
+function worldPiece(draw, camera, plan, mood, moodName, side) {
+  const { W, D } = plan, wp = worldPlan(W, D), eye = eyeOf(camera), lit = NIGHT_LIT[moodName] ?? 0;
+  const colorOf = (c) => c === "wall" ? mood.wall[0] : c;
+  const glassTone = (amount) => draw.tone(mix(WC.glass, mood.light, 0.12), amount) + "4d";
+  // A box's faces that look towards the eye. cut: down to a stub (nothing of it above CUT survives).
+  const box = (b, cut = false) => {
+    let { x, y, z, w, d, h } = b;
+    if (cut) { if (z >= CUT || b.post) return; h = Math.min(h, CUT - z); }
+    // Small things go first in the haze, and anything but a wall once it is nearly gone.
+    if (h <= 0 || (b.small && (draw.distant || b.haze >= 0.4)) || (!b.wall && b.haze >= 0.85)) return;
+    if (!draw.onScreen(x + w / 2, y + d / 2, z + h / 2, Math.hypot(w, d, h) / 2 + 0.2)) return;
+    const p = [...plane(x, y, w, d, z), ...plane(x, y, w, d, z + h)];
+    const sees = [eye[0] < x, eye[0] > x + w, eye[1] < y, eye[1] > y + d, eye[2] > z + h, eye[2] < z];
+    const color = colorOf(b.color);
+    for (let i = 0; i < 6; i++) if (sees[i]) {
+      const quad = CUBE[i].map((j) => p[j]);
+      // Glass cut to a stub reads as its sill, so the room's edge still shows.
+      if (b.glass && cut) draw.face(quad, WC.mullion, true, AXES[i], undefined, 0, b.haze);
+      else if (b.glass) { if (i < 4) draw.face(quad, glassTone(b.haze), false, AXES[i]); }
+      else draw.face(quad, color, true, AXES[i], undefined, 0, b.haze);
+    }
+  };
+  // A flat mark on a face, drawn just in front of it; a lit one (glow) keeps more of its colour.
+  const decal = (m, host) => {
+    const [px, py, pz] = m.points[0];
+    if (m.normal[0] * (eye[0] - px) + m.normal[1] * (eye[1] - py) + m.normal[2] * (eye[2] - pz) <= 0) return;
+    draw.face(m.points, m.glow ? draw.tone(m.color, m.haze * 0.5) : m.color, !m.glow, m.normal, host, 0.004 + (m.over ?? 0) * 0.002, m.glow ? 0 : m.haze);
+  };
+  const floors = (list) => {
+    for (const f of list) draw.flat(plane(f.x0, f.y0, f.x1 - f.x0, f.y1 - f.y0, f.z), draw.tone(colorOf(f.color), f.haze, UP), 0);
+  };
+  const quad = (axis, at, u0, u1, z0, z1, color, normal, amount, light = true) => {
+    const pts = axis === "x" ? [[at, u0, z0], [at, u1, z0], [at, u1, z1], [at, u0, z1]] : [[u0, at, z0], [u1, at, z0], [u1, at, z1], [u0, at, z1]];
+    draw.face(pts, color, light, normal, undefined, 0, amount);
+  };
+  const { core } = wp, coreFace = [core.x1, (core.y0 + core.y1) / 2, 1.27];
+
+  if (side === "back") {
+    // The skyline: towers deep in the haze, their floors banded, lit after dark.
+    for (const t of wp.towers) {
+      if (!draw.onScreen(t.x + t.w / 2, t.y + t.d / 2, (t.z0 + t.z1) / 2, Math.hypot(t.w, t.d, t.z1 - t.z0) / 2)) continue;
+      box({ ...t, z: t.z0, h: t.z1 - t.z0 });
+      const sides = [[eye[0] < t.x, "x", t.x, t.y, t.y + t.d, AXES[0], -0.02], [eye[0] > t.x + t.w, "x", t.x + t.w, t.y, t.y + t.d, AXES[1], 0.02],
+        [eye[1] < t.y, "y", t.y, t.x, t.x + t.w, AXES[2], -0.02], [eye[1] > t.y + t.d, "y", t.y + t.d, t.x, t.x + t.w, AXES[3], 0.02]];
+      for (const [sees, axis, at, u0, u1, normal, out] of sides) if (sees && t.haze < 0.8) for (let k = 0; k < t.bands; k++) {
+        const z1 = t.z1 - 1.2 - k * 2.6, z0 = z1 - 1.1, on = lit && (k + Math.floor(t.seed * 7)) % 3 === 0;
+        if (z0 < t.z0) break;
+        quad(axis, at + out, u0 + 0.4, u1 - 0.4, z0, z1, on ? mix(WC.towerLit, WC.facade, 0.35) : WC.facade, normal, t.haze, !on);
+      }
+    }
+    draw.flush();
+    // The storeys below, the lowest first: its floor round the hole, what stands there, then the edge
+    // of the slab above it, as the hole shows them.
+    const hole = wp.hole;
+    for (const level of [...wp.lower].reverse()) {
+      floors(level.floors);
+      for (const b of level.blocks) box(b);
+      draw.flush();
+      const top = level.z + STOREY, z0 = top - 0.45, amount = hazeAt((hole.x0 + hole.x1) / 2, (hole.y0 + hole.y1) / 2, top, W, D);
+      const band = draw.tone(WC.slab, 0);
+      if (eye[0] > hole.x0) quad("x", hole.x0, hole.y0, hole.y1, z0, top, band, AXES[1], amount);
+      if (eye[0] < hole.x1) quad("x", hole.x1, hole.y0, hole.y1, z0, top, band, AXES[0], amount);
+      if (eye[1] > hole.y0) quad("y", hole.y0, hole.x0, hole.x1, z0, top, band, AXES[3], amount);
+      if (eye[1] < hole.y1) quad("y", hole.y1, hole.x0, hole.x1, z0, top, band, AXES[2], amount);
+      draw.flush();
+    }
+    floors(wp.top.floors);
+    draw.flush();
+  } else {
+    // The façade under the slab's edges the eye is outside of: a band at each floor, glass between,
+    // lit windows after dark.
+    wp.edges.forEach((e, i) => {
+      if (e.out * (eye[e.axis === "x" ? 0 : 1] - e.at) <= 0) return;
+      const normal = e.axis === "x" ? AXES[e.out > 0 ? 1 : 0] : AXES[e.out > 0 ? 3 : 2];
+      const n = Math.ceil((e.to - e.from) / 6), step = (e.to - e.from) / n;
+      for (let s = 0; s < n; s++) for (let k = 0; k < FACADE_STOREYS; k++) {
+        const u0 = e.from + s * step, u1 = u0 + step, mid = (u0 + u1) / 2, top = -k * STOREY;
+        const at = (z) => e.axis === "x" ? hazeAt(e.at, mid, z, W, D) : hazeAt(mid, e.at, z, W, D);
+        quad(e.axis, e.at, u0, u1, top - 0.5, top, WC.band, normal, at(top));
+        quad(e.axis, e.at, u0, u1, top - STOREY, top - 0.5, WC.facade, normal, at(top - STOREY / 2));
+      }
+      if (lit) for (const { u, k } of wp.lights[i]) {
+        const top = -k * STOREY - 0.9, at = e.axis === "x" ? hazeAt(e.at, u, top, W, D) : hazeAt(u, e.at, top, W, D);
+        quad(e.axis, e.at + e.out * 0.02, u, u + 1.2, top - 1.6, top, WC.lit, normal, at * 0.6, false);
+      }
+    });
+    draw.flush();
+  }
+  // What stands on this storey, on the side of the office it belongs to; the office's own edge stubs
+  // only while its wall there is not drawn (sceneParts).
+  const front = side === "front", wallX = camera.view[0] > 0.001, wallY = camera.view[1] > 0.001;
+  for (const b of [...wp.top.blocks, ...wp.outside.blocks]) {
+    if ((b.edge === "x" && wallX) || (b.edge === "y" && wallY)) continue;
+    if (inFront(b, W, D, eye) !== front) continue;
+    box(b, cutAway(b, W, D, eye));
+  }
+  for (const m of wp.top.decals) {
+    if (inFront(m, W, D, eye) !== front) continue;
+    if (cutAway({ ...core, wall: true }, W, D, eye)) continue;
+    decal(m, coreFace);
+  }
+}
+
 // The floor, the walls and the lounge furniture only change with the camera, the room and its
 // light (and the door and clock on one wall), so their projected faces and built paths are kept
 // for the last few views the camera rested on: a walker stepping or a desk changing repaints them
@@ -780,12 +905,13 @@ const sameVec = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 const sameView = (a, b) => a.ox === b.ox && a.oy === b.oy && a.focal === b.focal && a.distance === b.distance
   && a.width === b.width && a.height === b.height && sameVec(a.view, b.view) && sameVec(a.target, b.target);
 
-const keepable = ({ kind }) => kind === "floor" || kind === "wall" || kind === "furniture";
-const pieceOf = ({ kind, axis, name }) => `${kind}|${axis ?? name}`;
+const keepable = ({ kind }) => kind === "world" || kind === "floor" || kind === "wall" || kind === "furniture";
+const pieceOf = ({ kind, axis, name, side }) => `${kind}|${axis ?? name ?? side}`;
 
 // What a kept piece's picture depends on besides the camera.
-function roomOf({ plan, zones, hour, minute, door, mood, quota }, { kind, axis }) {
+function roomOf({ plan, zones, hour, minute, door, mood, quota, dark }, { kind, axis }) {
   const room = `${plan.W}|${plan.D}|${mood}`;
+  if (kind === "world") return `${room}|${dark}`;
   if (kind === "floor") return `${room}|${JSON.stringify(zones)}`;
   if (kind === "wall") return axis === "x" ? `${room}|${door}|${hour}|${minute}` : `${room}|${quotaKey(quota)}`;
   return room;
@@ -832,13 +958,16 @@ function enterView(camera) {
 export function drawScenePiece(scene, part) {
   const { camera, plan, zones, cat, hour, minute, door, seed, calm, mood: moodName = "day", dark = true } = scene;
   const mood = MOODS[moodName] ?? DAY;
-  const backdrop = part.kind === "floor" ? dark ? mood.backdrop : LIGHT_BACKDROP : null;
+  // Around the room: the appearance's backdrop, which the building's haze fades into.
+  const around = dark ? mood.backdrop : LIGHT_BACKDROP;
+  const backdrop = part.kind === "world" && part.side === "back" ? around : null;
   const view = enterView(camera), kept = keepable(part) && view.pieces?.get(pieceOf(part));
   const hit = kept && kept.room === roomOf(scene, part);
   let colors = hit ? kept.colors : null, paths = hit ? kept.paths : null;
   if (!hit) {
-    const draw = painter(camera, mood);
+    const draw = painter(camera, mood, mix(around[0], around[1], 0.55));
     switch (part.kind) {
+      case "world": worldPiece(draw, camera, plan, mood, moodName, part.side); break;
       case "floor": floor(draw, camera, plan.W, plan.D, zones, mood); break;
       case "wall": {
         const { W, D } = plan;

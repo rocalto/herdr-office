@@ -32,8 +32,10 @@ test("sceneParts: every piece of furniture, every desk, walker and the cat goes 
     const parts = Office.prototype.sceneParts.call(room, camera, plan, desks, [walker], cat, new Date(2026, 11, 4, 10), 0);
     const furniture = parts.filter((p) => p.part.kind === "furniture");
     assert.deepEqual(furniture.map((p) => p.part.name).sort(), sceneFurniture(plan).map((f) => f.name).sort());
+    // The building round the office comes first and last, outside viewOrder (scene.js worldPiece).
+    assert.deepEqual([parts[0].id, parts.at(-1).id], ["world-back", "world-front"]);
     for (const p of parts) {
-      if (["floor", "wall"].includes(p.part.kind)) continue;
+      if (["floor", "wall", "world"].includes(p.part.kind)) continue;
       assert.ok(p.x0 < p.x1 && p.y0 < p.y1, `${p.id} has a footprint: ${JSON.stringify([p.x0, p.y0, p.x1, p.y1])}`);
     }
   }

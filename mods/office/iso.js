@@ -9,7 +9,7 @@
 // front, and an aisle in front of that. The last aisle is the front walkway.
 
 export const LEFT = 2, BACK = 2, RIGHT = 3, GAP = 1, DESK_W = 2, ROW_D = 3;
-export const TILE_W = 64, TILE_H = 32;
+const TILE_W = 64, TILE_H = 32; // the 2:1 footprint fitOffice measures a plan by
 
 // counts: agents per space, in order. Returns the plan for `rows` rows of desks per zone.
 export function officePlan(counts, rows) {
@@ -32,24 +32,17 @@ export function officePlan(counts, rows) {
   return { W, D, rows, zones, desks, hLanes, vLanes };
 }
 
-// Pick the number of rows that lets the room be drawn largest in a w × h box, and the scale and
-// origin that centre it. The scale is capped so a small office does not turn into a doll's house.
-export function fitOffice(counts, w, h, { wallH = 104, pad = 12, maxK = 1.5 } = {}) {
+// Pick the number of rows that keeps the room's shape closest to a w × h box: the plan whose 2:1
+// footprint (with `wallH` px of wall over it) fits the box largest.
+export function fitOffice(counts, w, h, { wallH = 104, pad = 12 } = {}) {
   let best = null;
   for (let rows = 1; rows <= 6; rows++) {
     const plan = officePlan(counts, rows), span = plan.W + plan.D;
     const k = Math.min((w - 2 * pad) / (span * TILE_W / 2), (h - 2 * pad) / (span * TILE_H / 2 + wallH));
     if (!best || k > best.k + 0.04) best = { plan, k };
   }
-  const k = Math.max(0.3, Math.min(maxK, Math.floor(best.k * 40) / 40));
-  const { W, D } = best.plan, span = W + D;
-  const ox = Math.round((w - span * k * TILE_W / 2) / 2 + D * k * TILE_W / 2);
-  const oy = Math.round((h - (span * k * TILE_H / 2 + wallH * k)) / 2 + wallH * k);
-  return { ...best.plan, k, ox, oy };
+  return best.plan;
 }
-
-// A grid point to the screen, at scale k, from origin (ox, oy) at the back corner's floor.
-export const toScreen = (g, x, y, z = 0) => [g.ox + (x - y) * g.k * TILE_W / 2, g.oy + (x + y) * g.k * TILE_H / 2 - z * g.k];
 
 // Where a worker sits at desk d, and where they join the aisle in front of it.
 export const seatOf = (d) => ({ x: d.x + 1, y: d.y + 1.16 });
@@ -102,7 +95,7 @@ export function route(plan, from, to) {
   return pts;
 }
 
-// The way a walker faces when moving from a to b: four directions, named for the sprite drawn.
+// The way a walker faces when moving from a to b: one of four directions (scene.js FORWARD).
 export function facingOf(a, b) {
   const dx = b.x - a.x, dy = b.y - a.y;
   if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "front" : "back-l"; // +x: towards you, right; -x: away, left
@@ -135,17 +128,6 @@ export function placeOf(plan, spot) {
       return { at: { x, y }, lane: { x, y }, along: "h" };
     }
   }
-}
-
-// Painter's order for things on the floor, each with a footprint { x0, y0, x1, y1 }: a thing is drawn
-// before another it is wholly behind on either axis, else by the sum of its centre.
-export function drawOrder(items) {
-  const behind = (a, b) => a.x1 <= b.x0 + 1e-6 || a.y1 <= b.y0 + 1e-6;
-  return [...items].sort((a, b) => {
-    if (behind(a, b) && !behind(b, a)) return -1;
-    if (behind(b, a) && !behind(a, b)) return 1;
-    return (a.x0 + a.x1 + a.y0 + a.y1) - (b.x0 + b.x1 + b.y0 + b.y1);
-  });
 }
 
 // How far a walker's or the cat's body reaches sideways from its feet in the 3D room (arms, shadow):
