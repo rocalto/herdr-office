@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { officePlan, fitOffice, route, facingOf, drawOrder, seatOf, aisleOf, wallPlan, toScreen, walkPosition, LEFT, BACK } from "../mods/office/iso.js";
+import { officePlan, fitOffice, route, facingOf, seatOf, aisleOf, wallPlan, walkPosition, LEFT, BACK } from "../mods/office/iso.js";
 
 test("officePlan lays zones side by side with a gap, and fills desks row by row", () => {
   const p = officePlan([3, 1], 2);
@@ -17,12 +17,12 @@ test("officePlan: a single space gets at least two desks across, an empty office
   assert.equal(officePlan([0], 2).desks.length, 4);
 });
 
-test("fitOffice keeps the room inside the box and centred", () => {
+test("fitOffice hands back the office's plan at one of its row counts, the same for the same box", () => {
   for (const [w, h] of [[1200, 800], [700, 900], [1700, 500]]) {
-    const g = fitOffice([5, 3, 2], w, h);
-    const left = toScreen(g, 0, g.D)[0], right = toScreen(g, g.W, 0)[0], bottom = toScreen(g, g.W, g.D)[1], top = toScreen(g, 0, 0, 104)[1];
-    assert.ok(left >= 0 && right <= w, `x inside at ${w}×${h}`);
-    assert.ok(top >= 0 && bottom <= h, `y inside at ${w}×${h}`);
+    const plan = fitOffice([5, 3, 2, 4], w, h);
+    assert.ok(plan.rows >= 1 && plan.rows <= 6);
+    assert.deepEqual(plan, officePlan([5, 3, 2, 4], plan.rows));
+    assert.deepEqual(fitOffice([5, 3, 2, 4], w, h), plan);
   }
 });
 
@@ -39,7 +39,7 @@ test("route goes out to the aisle, along the lanes and in to the seat", () => {
   for (const q of toWall) { assert.ok(prev.x === q.x || prev.y === q.y, JSON.stringify([prev, q])); prev = q; }
 });
 
-test("facingOf names the sprite for each direction", () => {
+test("facingOf names each of the four directions", () => {
   assert.equal(facingOf({ x: 0, y: 0 }, { x: 1, y: 0 }), "front");
   assert.equal(facingOf({ x: 0, y: 0 }, { x: -1, y: 0 }), "back-l");
   assert.equal(facingOf({ x: 0, y: 0 }, { x: 0, y: 1 }), "front-l");
@@ -53,13 +53,6 @@ test("walkPosition animates through the turn and rests at the waypoint while yie
   assert.deepEqual(walkPosition(mover, 1300), { x: 3, y: 4, facing: "front-l", step: 0, moving: false });
   const next = walkPosition({ ...mover, i: 1, startedAt: 1500 }, 2000);
   assert.deepEqual([next.x, next.y, next.facing, next.moving], [4, 4, "front", true]);
-});
-
-test("drawOrder puts a walker in the aisle in front of a desk after it, one behind before it", () => {
-  const desk = { id: "desk", x0: 2, y0: 2, x1: 4, y1: 4 };
-  const front = { id: "front", x0: 2.3, y0: 4.3, x1: 2.7, y1: 4.7 };
-  const back = { id: "back", x0: 3.3, y0: 0.8, x1: 3.7, y1: 1.2 };
-  assert.deepEqual(drawOrder([front, desk, back]).map((x) => x.id), ["back", "desk", "front"]);
 });
 
 test("wallPlan never puts two things in one cell", () => {
@@ -201,7 +194,7 @@ test("calm: a walker and the cat strike one pose at every point of the gait", ()
   }
 });
 
-test("the kept floor, walls and furniture follow every change of camera, room, light and clock", () => {
+test("the kept building, floor, walls and furniture follow every change of camera, room, light and clock", () => {
   const base = sceneFor(), floor = { kind: "floor" }, wall = { kind: "wall", axis: "x" }, shelf = { kind: "furniture", name: "shelf" };
   const first = picture(drawScenePiece(base, floor));
   assert.equal(picture(drawScenePiece(sceneFor(), floor)), first, "same view, same floor");
@@ -209,7 +202,11 @@ test("the kept floor, walls and furniture follow every change of camera, room, l
   assert.notEqual(picture(drawScenePiece(moved, floor)), first, "camera");
   assert.notEqual(picture(drawScenePiece({ ...base, zones: base.zones.map((z) => ({ ...z, color: "#aa5544" })) }, floor)), first, "zones");
   assert.notEqual(picture(drawScenePiece({ ...base, mood: "night" }, floor)), first, "light");
-  assert.notEqual(picture(drawScenePiece({ ...base, dark: false }, floor)), first, "appearance");
+  // The backdrop, and the haze the building round the office fades into, follow the appearance.
+  const world = { kind: "world", side: "back" }, world0 = picture(drawScenePiece(base, world));
+  assert.notEqual(picture(drawScenePiece({ ...base, dark: false }, world)), world0, "appearance");
+  assert.notEqual(picture(drawScenePiece({ ...base, mood: "night" }, world)), world0, "the building's light");
+  assert.notEqual(picture(drawScenePiece(moved, world)), world0, "the building follows the camera");
   const wall0 = picture(drawScenePiece(base, wall));
   assert.notEqual(picture(drawScenePiece({ ...base, minute: 16 }, wall)), wall0, "clock");
   assert.notEqual(picture(drawScenePiece({ ...base, door: true }, wall)), wall0, "door");
@@ -294,51 +291,6 @@ test("a view the camera keeps coming back to outlasts the views it rests on once
     tick(1000);
   }
 }));
-
-// A walker's or the cat's place relative to each desk, as it moves along a route in small steps.
-// Footprints are the 2D room's (main.js): desks 2 × 2 from their corner, a walker 0.4 across, the cat 0.3.
-function crossings(plan, route, r) {
-  const desks = plan.desks.map((d, i) => ({ id: `d${i}`, x0: d.x, y0: d.y, x1: d.x + 2, y1: d.y + 2 }));
-  const seen = desks.map(() => []);
-  for (let s = 0; s < route.length - 1; s++) {
-    const a = route[s], b = route[s + 1], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.02);
-    for (let k = 0; k <= n; k++) {
-      const x = a.x + (b.x - a.x) * k / n, y = a.y + (b.y - a.y) * k / n;
-      const mover = { id: "m", x0: x - r, y0: y - r, x1: x + r, y1: y + r };
-      const order = drawOrder([mover, ...desks]).map((t) => t.id);
-      const other = drawOrder([...desks].reverse().concat(mover)).map((t) => t.id);
-      desks.forEach((d, i) => {
-        const after = order.indexOf("m") > order.indexOf(d.id);
-        // Wholly behind on either axis (main.js's rule); a pair behind each other never overlaps on screen.
-        const behind = (a, b) => a.x1 <= b.x0 || a.y1 <= b.y0, ahead = behind(d, mover), back = behind(mover, d);
-        if (ahead && back) return;
-        // The same scene given in another order is drawn the same way.
-        assert.equal(other.indexOf("m") > other.indexOf(d.id), after, `input order at ${x},${y}`);
-        if (ahead) assert.ok(after, `in front of ${d.id} at ${x},${y}`);
-        if (back) assert.ok(!after, `behind ${d.id} at ${x},${y}`);
-        if (seen[i].at(-1) !== after) seen[i].push(after);
-      });
-    }
-  }
-  return seen;
-}
-
-test("drawOrder: a worker crossing the desk rows goes behind or in front of each desk once, never flickering", () => {
-  const p = officePlan([4, 3], 3), lane = p.vLanes[1];
-  // From the back walkway, down the lane between the zones to the front, then along the front aisle.
-  const seen = crossings(p, [{ x: lane, y: 1 }, { x: lane, y: p.hLanes.at(-1) }, { x: 1, y: p.hLanes.at(-1) }], 0.2);
-  // Each desk is passed at most once: the walker's side of it changes no more than once.
-  seen.forEach((s, i) => assert.ok(s.length <= 2, `desk ${i}: ${s}`));
-});
-
-test("drawOrder: the cat wandering the aisles past the desks never pops behind one it is in front of", () => {
-  const p = officePlan([3, 2], 2);
-  for (const y of p.hLanes) {
-    const seen = crossings(p, [{ x: 1, y }, { x: p.vLanes.at(-1), y }, { x: 1, y }], 0.15);
-    // Along an aisle the cat stays on one side of every desk, going and coming back.
-    seen.forEach((s, i) => assert.equal(s.length, 1, `aisle ${y}, desk ${i}: ${s}`));
-  }
-});
 
 // ---- The 3D room's pieces (main.js sceneParts) ----
 import { viewOrder, nearerOf, BODY_REACH } from "../mods/office/iso.js";

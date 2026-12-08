@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { placePlaques, plaqueWidth, plaqueItem, newSpaceItem, PLAQUE_H } from "../mods/office/plaques.js";
-import { fitOffice, toScreen, newSpaceSpot } from "../mods/office/iso.js";
+import { fitOffice, newSpaceSpot } from "../mods/office/iso.js";
 import { OVERVIEW, fitPerspective, project } from "../mods/office/camera.js";
-import { WALL_H } from "../mods/office/art/sprites.js";
 import { DEMO_OFFICE, DEMO_SPACES, DEMO_PANES, DEMO_REPO_OF, DEMO, DEMO_PLACES } from "../mods/office/demo.js";
 import { officeSpaces, spaceZones } from "../mods/office/rules.js";
 
@@ -53,8 +52,8 @@ test("plaqueWidth: a longer name, a needs-you badge or the ⋯ button widen the 
   assert.ok(plaqueWidth({ name: "Quill", need: 1 }).compact < plaqueWidth({ name: "Quill", need: 1 }).w);
 });
 
-// The room as main.js fits it (floorPlan), which both views draw.
-const roomAt = (counts, w, h) => fitOffice(counts, w, h, { wallH: WALL_H, pad: 16, maxK: 2 });
+// The room as main.js fits it (floorPlan).
+const roomAt = (counts, w, h) => fitOffice(counts, w, h, { pad: 16 });
 
 // The office's window sizes, as the room and camera tests use them.
 const SIZES = [[1200, 800], [700, 900], [1700, 500], [520, 680], [1340, 750], [960, 360]];
@@ -78,26 +77,15 @@ function placed(items, w, h) {
   });
 }
 
-test("zone plaques never overlap in the classic view, 1 to 12 zones of one agent, at every window size, with the + Space plaque", () => {
-  for (const [w, h] of SIZES) for (let n = 1; n <= 12; n++) {
-    const g = roomAt(Array(n).fill(1), w, h);
-    const items = g.zones.map((z, i) => plaqueItem(...toScreen(g, z.x + z.w / 2, g.D), sizeOf(i), false));
-    items.push(newSpaceItem(...toScreen(g, newSpaceSpot(g), g.D), false));
-    const boxes = placed(items, w, h);
-    assert.ok(boxes.every(Boolean), `classic ${w}×${h}, ${n} zones: every plaque shows`);
-    assertApart(boxes, `classic ${w}×${h}, ${n} zones`);
-  }
-});
-
 test("zone plaques never overlap in the 3D overview, 1 to 12 zones of one agent, at every window size, with the + Space plaque", () => {
   for (const [w, h] of SIZES) for (let n = 1; n <= 12; n++) for (const yaw of [0, 40, 90, 320]) {
     const plan = roomAt(Array(n).fill(1), w, h), camera = fitPerspective(plan, w, h, { ...OVERVIEW, yaw });
     const items = plan.zones.map((z, i) => {
       const p = project(camera, z.x + z.w / 2, camera.view[1] < -0.15 ? z.y - 0.25 : z.y + z.d + 0.48, 0.02);
-      return plaqueItem(p.x, p.y, sizeOf(i), true);
+      return plaqueItem(p.x, p.y, sizeOf(i));
     });
     const last = plan.zones.at(-1), add = project(camera, newSpaceSpot(plan), camera.view[1] < -0.15 ? last.y - 0.25 : last.y + last.d + 0.48, 0.02);
-    items.push(newSpaceItem(add.x, add.y, true));
+    items.push(newSpaceItem(add.x, add.y));
     const boxes = placed(items, w, h);
     assert.ok(boxes.every(Boolean), `3D ${w}×${h} yaw ${yaw}, ${n} zones: every plaque shows`);
     assertApart(boxes, `3D ${w}×${h} yaw ${yaw}, ${n} zones`);
@@ -107,7 +95,7 @@ test("zone plaques never overlap in the 3D overview, 1 to 12 zones of one agent,
 
 // Demo mode (props.demo): its ten zones as the office builds them, with their real head, working
 // and needs-you counts. No ⋯ menus in the demo.
-test("zone plaques never overlap with demo mode's zones, in both views, at every window size", () => {
+test("zone plaques never overlap with demo mode's zones, at every window size", () => {
   const office = { ...DEMO_OFFICE, spaces: officeSpaces({ spaces: DEMO_SPACES, panes: DEMO_PANES, repoOf: DEMO_REPO_OF }) };
   const zones = spaceZones({ office, places: DEMO_PLACES }), status = new Map(DEMO.map((a) => [a.address, a.status]));
   assert.equal(zones.length, 10);
@@ -118,14 +106,11 @@ test("zone plaques never overlap with demo mode's zones, in both views, at every
   };
   for (const [w, h] of SIZES) {
     const g = roomAt(counts, w, h);
-    const classic = placed(g.zones.map((z, i) => plaqueItem(...toScreen(g, z.x + z.w / 2, g.D), size(i), false)), w, h);
-    assert.ok(classic.every(Boolean), `classic ${w}×${h}: every plaque shows`);
-    assertApart(classic, `classic ${w}×${h}`);
     for (const yaw of [0, 40, 90, 320]) {
       const plan = g, camera = fitPerspective(plan, w, h, { ...OVERVIEW, yaw });
       const persp = placed(plan.zones.map((z, i) => {
         const p = project(camera, z.x + z.w / 2, camera.view[1] < -0.15 ? z.y - 0.25 : z.y + z.d + 0.48, 0.02);
-        return plaqueItem(p.x, p.y, size(i), true);
+        return plaqueItem(p.x, p.y, size(i));
       }), w, h);
       assert.ok(persp.every(Boolean), `3D ${w}×${h} yaw ${yaw}: every plaque shows`);
       assertApart(persp, `3D ${w}×${h} yaw ${yaw}`);

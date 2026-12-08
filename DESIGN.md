@@ -144,14 +144,14 @@ components:
 
 **Creative North Star: "The Management-Sim Floor"**
 
-The office is drawn the way a management sim draws it: an isometric room built tile by tile (2:1 diamonds, 64 x 32 px at scale 1), warm oak floor, plaster walls in soft daylight, carpet zones in muted textiles, and furniture and people as shaded vector illustration lit from the upper left with soft contact shadows. Every agent is a person at a real workstation. Status lives where a sim puts it: in the monitor's own glow and in a floating badge over the worker, not in a dashboard.
+The office is drawn the way a management sim draws it: a room seen from above at an angle, built cell by cell, warm oak floor, plaster walls in soft daylight, carpet zones in muted textiles, and furniture and people as shaded vector illustration lit from the upper left with soft contact shadows. Every agent is a person at a real workstation. Status lives where a sim puts it: in the monitor's own glow and in a floating badge over the worker, not in a dashboard.
 
 Around the room sits a quiet HUD in Geist that follows Herdr's appearance: cards, rail and needs-you card in warm paper with ink text when Herdr is light, in warm umber with light ink when it is dark. The needs-you card holds the one loud accent. The room is warm and alive; the HUD is plain, small and legible so the terminal beside it stays the main job. It refuses the 8-bit sprite room that preceded it and the card dashboard alike.
 
-Source of truth is the build, in the mod's folder `mods/office/`: `look.js` (UI roles in both appearances), `art.js` (type, zones, people palettes, `pressable` for controls Tab reaches), `art/build.mjs` (every sprite and its palette), `iso.js` (floor plan), `main.js` and `board.js` (HUD). Note: office.json `colors` is no longer drawn for the room or HUD (the pixel-art world used it). The one remaining reader is `board.js`, which still lets `colors.board` tint the Board panel list background in the light appearance, falling back to paper. `look.js` `boardSurface` lightens it toward paper until all Board text is 4.5:1 on it.
+Source of truth is the build, in the mod's folder `mods/office/`: `look.js` (UI roles in both appearances), `art.js` (type, zones, people palettes, `pressable` for controls Tab reaches), `scene.js` (every piece of the room, drawn as GPUI paths), `iso.js` (floor plan), `world.js` (the building round the office), `main.js` and `board.js` (HUD). Note: office.json `colors` is no longer drawn for the room or HUD (the pixel-art world used it). The one remaining reader is `board.js`, which still lets `colors.board` tint the Board panel list background in the light appearance, falling back to paper. `look.js` `boardSurface` lightens it toward paper until all Board text is 4.5:1 on it.
 
 **Key Characteristics:**
-- Isometric 2:1 projection, one light: tops lightest, lower-left faces mid, lower-right faces darkest.
+- A perspective camera over the room, one light from the upper left: tops lightest, side faces shaded by how they turn from it.
 - Muted textile carpets per space so people and glowing screens carry the saturation.
 - One loud colour: red-orange means needs-you and nothing else.
 - Status by shape as well as colour on the board: solid dot working, tall bar blocked, ring done, small dot idle. In the room every name tag spells its state (Working, Needs you, Done, Idle), so no state rests on colour alone.
@@ -230,10 +230,10 @@ The office follows Herdr's appearance (Settings > Look > Appearance, or the them
 ### The Room Palette
 - **Oak** (oak, four board tones #c99a64 #c4935c #cfa26c #c08d57), **Plaster** (plaster-right, plaster-left, cap #f8f3ea, skirting #8c6a48), **Desk Laminate** (desk-top, edge #d8d2c7, frame-steel).
 - **Screens:** working is dark navy with green, blue and amber code lines; blocked is solid red with a white "!"; done is deep green with a white check; idle is near-black navy; off is black. Working, blocked and done also cast a soft glow on the desk (#7fb0ff, #ff6a4f, #6fe0a0 at 22% opacity).
-- **Carpets** (eight, assigned per space in order): slate blue, sage, clay rose, lilac, teal, sand, steel, mauve. Tinted from one mask plus a weave overlay.
+- **Carpets** (eight, assigned per space in order): slate blue, sage, clay rose, lilac, teal, sand, steel, mauve. Drawn as a chamfered rug with a light inner border; up close, fine stripes give it a weave.
 - **People:** hair, skin and shirt palettes are fixed per agent address; an agent's kind overrides the shirt (Claude clay #d97757, Codex graphite #3a414d, Gemini blue #4f7dc9, and so on).
-- **Sky** in the window follows the hour: day, dusk (17-19h), night (19-6h). In the Classic view night pulls every colour in the room 27% toward navy, dusk 8% toward amber (`ROOM_LIGHT` in `roomlight.js`), colour by colour rather than as a wash over the floor.
-- **Mood light is mixed perceptually.** The 3D room shades every face toward its mood's ink and light with `mixOklab` (`look.js`): an OKLab blend whose chroma runs straight from one end to the other. A plain sRGB or OKLab blend of warm oak toward the cool night ink cancels the two hues and greys out; this one keeps the oak warm at dusk and the carpets coloured at night. The Classic view uses the same mix: `mods/office/art/build.mjs` writes a lit copy of each full-colour sprite to `art/dusk` and `art/night` beside it (`shadeSvg`, in `roomlight.js`), and the room lights the colours it fills its masks with (`shadeRoom`). Plaques, name tags and the HUD are not lit.
+- **Sky** in the window follows the hour: day, dusk (17-19h), night (19-6h). Night and dusk pull every face toward the mood's ink and light, colour by colour rather than as a wash over the floor.
+- **Mood light is mixed perceptually.** The 3D room shades every face toward its mood's ink and light with `mixOklab` (`look.js`): an OKLab blend whose chroma runs straight from one end to the other. A plain sRGB or OKLab blend of warm oak toward the cool night ink cancels the two hues and greys out; this one keeps the oak warm at dusk and the carpets coloured at night. Plaques, name tags and the HUD are not lit.
 
 ### Named Rules
 **The One Alarm Rule.** Red-orange belongs to needs-you. Working, done and idle never borrow it, and decoration never uses it.
@@ -266,7 +266,7 @@ HUD cards float over the floor at fixed offsets: needs-you card top-left (left 8
 
 ### 3D view
 
-The 3D room uses the same floor plan and agent routes as the Classic view. Its perspective camera can orbit the floor, tilt, pan, and zoom. Each back wall disappears when the camera crosses to its outside, so desks stay visible. The room uses the local hour for daylight, dusk, and night, unless the layout's Room light option holds it in daylight. The agent labels and the Needs you and Spaces cards stay at a readable size as the camera moves.
+The room is drawn in 3D. Its perspective camera can orbit the floor, tilt, pan, and zoom. Each back wall disappears when the camera crosses to its outside, so desks stay visible. The room uses the local hour for daylight, dusk, and night, unless the layout's Room light option holds it in daylight. The agent labels and the Needs you and Spaces cards stay at a readable size as the camera moves.
 
 Depth is drawn, not styled. In the room: three-face shading from the upper-left light, a soft blurred contact shadow under every piece and person, and painter's-order drawing by footprint. In the HUD: flat, no drop shadows; cards separate by fill (paper on the floor, dark umber for the queue) and a 1 px edge. The blocked worker adds one more layer: a floating alert badge above them.
 
@@ -310,8 +310,8 @@ Paper card, 220 px, 8 px radius, 10 px padding: tab name, space, title, then sta
 
 ### Do:
 - **Do** keep red-orange for needs-you only, and pair every status colour with its shape.
-- **Do** draw every new prop from the shared projection (2:1, 64 x 32 tile) with the upper-left light and a soft contact shadow, as a generated SVG from `mods/office/art/build.mjs`.
-- **Do** tint people and carpets from masks so palettes stay data, not artwork.
+- **Do** draw every new prop as boxes and faces in `scene.js`, lit by the one upper-left light, with a soft contact shadow.
+- **Do** keep people's and carpets' colours as palettes in `art.js`, data rather than artwork.
 - **Do** keep text at 12, 13 or 15 px in Geist (the Quota Card's bars in Geist Mono), at least 4.5:1 on its surface.
 - **Do** keep a calm mode that drops loops but keeps every state's look.
 

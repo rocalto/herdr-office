@@ -123,7 +123,7 @@ function fromOklab([L, a, b]) {
 // blend of warm oak toward the cool night ink dips through grey, and so does a plain OKLab one (the
 // two hues cancel); this keeps the OKLab blend's hue and even lightness steps but not its loss of
 // colour, so dusk and night stay rich. The 3D room's Day/Dusk/Night shading (scene.js) mixes every face
-// toward its mood's ink and light with this, and the Classic room's light (roomlight.js) every colour.
+// toward its mood's ink and light with this, and the building round it its haze.
 // Results are memoised: most of the room's mixes repeat between frames.
 const MIXED = new Map();
 export function mixOklab(a, b, t) {

@@ -6,7 +6,7 @@ A Herdr mod is drawn by GPUI: there is no browser, DOM, CSS or WebGL to draw int
 
 - **WebGL, or a JS 3D library such as three.js**: Herdr gives a mod no GL context and no canvas, so neither can run.
 - **The DOM with CSS 3D transforms**: there is no DOM. `gpui-kit`'s `div()` builder looks like CSS boxes but has no 3D transforms or `perspective`.
-- **Prerendered sprites for a fixed set of angles**, like the Classic View: they would rule out free orbit and zoom, and multiply the art for every pose and angle.
+- **Prerendered sprites for a fixed set of angles**, like the isometric view the office first had: they would rule out free orbit and zoom, and multiply the art for every pose and angle.
 
 ## Consequences
 
@@ -14,4 +14,5 @@ A Herdr mod is drawn by GPUI: there is no browser, DOM, CSS or WebGL to draw int
 - Every face is projected on the CPU each frame it changes. Static faces (floor, walls, lounge) keep their projection per camera, room, light and clock, so a walker's step doesn't reproject the room.
 - Each face is shaded in JavaScript from a fixed light and the room's Mood; there are no shaders.
 - `iso.js`'s `createDepthBatcher` merges neighbouring faces of one colour into one path to keep the path count down.
-- The Classic View keeps its SVG sprites (`mods/office/art/build.mjs`). The two views share the floor plan (`iso.js`), not their drawing.
+- The 3D View is now the only view: the sprite-drawn Classic View was removed, with its generated art.
+- The building round the office (`world.js`) is drawn as two pieces, one under the office and one over it, split by which side of the office's walls the eye is on, so the painter's order holds without sorting it against the room's pieces.

@@ -23,7 +23,7 @@ const modsNamed = (node, out = new Set()) => {
 
 test("the layout's office mod is in mods/, and no copy of it is left at the root", () => {
   assert.ok(modsNamed(LAYOUT).has("office"));
-  for (const f of ["mod.json", "main.js", "office.example.json", "jsconfig.json", "art/build.mjs"]) {
+  for (const f of ["mod.json", "main.js", "office.example.json", "jsconfig.json", "art.js"]) {
     assert.ok(existsSync(at(`mods/office/${f}`)), `mods/office/${f}`);
     assert.ok(!existsSync(at(f)), `${f} is still at the root`);
   }
@@ -100,7 +100,7 @@ const answers = (command) => MAIN.includes(`c === "${bare(command)}"`);
 
 test("every office command RECIPE.md names is one the mod answers, as is every palette entry and bound key", () => {
   const named = new Set([...RECIPE.matchAll(/`office\.(?!json`)([a-z-]+)`/g)].map((m) => m[1]));
-  assert.ok(named.size >= 9, `only ${named.size} commands found`);
+  assert.ok(named.size >= 8, `only ${named.size} commands found`);
   for (const c of named) assert.ok(answers(c), `office.${c}`);
   for (const { command } of json("mods/office/mod.json").palette) assert.ok(named.has(bare(command)), `palette entry ${command} is missing from RECIPE.md`);
   for (const f of ["keys.json", "keys.macos.json"])

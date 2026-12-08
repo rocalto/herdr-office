@@ -78,7 +78,7 @@ test("waking a running clock starts no second timer; waking a stopped one starts
 const walking = { path: [{ x: 1, y: 1, ms: 400 }, { x: 3, y: 1, ms: 1000 }], i: 1, startedAt: 9_500 };
 const arrived = { path: [{ x: 1, y: 1, ms: 400 }, { x: 3, y: 1, ms: 1000 }], i: 1, startedAt: 1_000 };
 const seated = { path: null, i: 0 };
-const room = { mode: "3d", leftover: 0, displayed: true, visible: true, calm: false, movers: [seated, arrived] };
+const room = { displayed: true, visible: true, calm: false, movers: [seated, arrived] };
 const NOW = 10_000;
 
 test("a resting 3D office, with nobody mid-leg, wants no frames", () => {
@@ -111,15 +111,10 @@ test("a camera easing to a Fit, a desk or a plaque wants frames until it rests, 
   assert.equal(sceneBusy({ ...room, easing: true, visible: false }, NOW), false, "hidden, the move waits for the window");
 });
 
-test("the classic view wants frames only to release the 3D pieces it left behind", () => {
-  assert.equal(sceneBusy({ ...room, mode: "classic", leftover: 12, movers: [walking] }, NOW), true);
-  assert.equal(sceneBusy({ ...room, mode: "classic", leftover: 0, movers: [walking] }, NOW), false);
-});
-
 test("an office that goes idle stops ticking for good, and the next walk restarts it at once", () => {
   const timer = fakeTimer();
   let clock = 0, steps = 0;
-  const cat = { path: null, i: 0 }, office = { mode: "3d", leftover: 0, displayed: true, visible: true, calm: false, movers: [cat] };
+  const cat = { path: null, i: 0 }, office = { displayed: true, visible: true, calm: false, movers: [cat] };
   const frames = frameClock(timer, 42, () => { steps++; return sceneBusy(office, clock); });
   const run = (ms) => { for (let t = 0; t < ms; t++) { clock++; timer.advance(1); } };
   const wake = () => { if (!frames.running && sceneBusy(office, clock)) frames.wake(); };

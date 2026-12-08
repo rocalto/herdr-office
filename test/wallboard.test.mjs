@@ -23,7 +23,7 @@ const { fitPerspective, OVERVIEW } = await import("../mods/office/camera.js");
 
 const QUOTA = wallBars(DEMO_USAGE);
 const WALL = { kind: "wall", axis: "y" };
-const plan = fitOffice([3, 2, 4], 1200, 760, { wallH: 120, pad: 16, maxK: 2 });
+const plan = fitOffice([3, 2, 4], 1200, 760, { wallH: 120, pad: 16 });
 const slot = wallPlan(plan.W, plan.D).right.board;
 // Facing the back wall straight on, close to the board.
 const camera = fitPerspective(plan, 1200, 760, { ...OVERVIEW, yaw: 0, pitch: 20, zoom: 2.6 }, [slot + 1, 0, 1.6]);

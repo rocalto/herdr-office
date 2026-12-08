@@ -11,7 +11,7 @@ The whole layout: the room, the cards over it, the bar under it and the panel be
 _Avoid_: dashboard, app
 
 **Room**:
-The isometric floor with its walls, zones, desks and lounge, drawn in the Classic View or the 3D View.
+The office's floor with its walls, zones, desks and lounge, drawn in 3D.
 _Avoid_: floor (for the whole room), scene, canvas
 
 **Space**:
@@ -172,13 +172,13 @@ _Avoid_: automated PR, dependency PR
 
 ### Views and motion
 
-**Classic View**:
-The room drawn in fixed isometric art, from one angle.
-_Avoid_: 2D view, iso view, sprite view
-
 **3D View**:
 The room drawn in perspective, which the person can orbit, tilt, pan and zoom.
 _Avoid_: WebGL view, 3D mode
+
+**Building**:
+Everything round the Room on its storey and beyond: corridor, lift core, neighbouring rooms, the atrium and the storeys below it, the façades and the skyline. Scenery only: nothing in it can be clicked, and it fades into the haze with distance.
+_Avoid_: environment, background, scenery. In the code it is the world (`world.js`).
 
 **Fit**:
 The 3D View's camera framing the whole room.

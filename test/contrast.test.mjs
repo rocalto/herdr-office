@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { PALETTES, TEXT_PAIRS, MARK_PAIRS, SETTINGS_TEXT_PAIRS, contrast, mixOklab, toOklab } from "../mods/office/look.js";
-import { shadeRoom, isMaskSprite } from "../mods/office/roomlight.js";
 
 // a mixed toward b by t, channel by channel in sRGB: the naive blend mixOklab is measured against, and
 // how a translucent colour lands on what is under it.
@@ -40,38 +39,7 @@ test("a blend through the grey between two opposite hues does not blow up its co
   }
 });
 
-// The Classic view's dusk and night used to be translucent overlays over the whole room: #0c143044
-// (night) and #f2a65a14 (dusk), blended in sRGB. shadeRoom lights each colour the room draws instead.
-const OVERLAYS = { night: ["#0c1430", 0x44 / 255], dusk: ["#f2a65a", 0x14 / 255] };
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const spriteColours = () => {
-  const dir = new URL("../mods/office/art/", import.meta.url), out = new Set();
-  for (const f of readdirSync(dir)) if (f.endsWith(".svg") && !isMaskSprite(f.slice(0, -4)))
-    for (const m of readFileSync(new URL(f, dir), "utf8").matchAll(/#[0-9a-f]{6}(?![0-9a-z])/gi)) out.add(m[0].toLowerCase());
-  // And the colours the room fills its masks with (art.js: people, carpets, the cat), and the backdrop.
-  for (const m of read("mods/office/art.js").matchAll(/^(?:export )?const (?:HAIR|SKIN|SHIRT|LEGS|KIND|ZONES|CATS) = [^\n]*$/gm))
-    for (const c of m[0].matchAll(/#[0-9a-f]{6}/gi)) out.add(c[0].toLowerCase());
-  for (const ui of Object.values(PALETTES)) out.add(ui.backdrop).add(ui.roomInk);
-  return [...out];
-};
-
-test("the Classic room at night keeps the plaster's colour that the old overlay greyed out", () => {
-  // Wall plaster: the overlay left it at OKLab chroma 0.016, under half its daylight 0.033.
-  assert.ok(chroma(mixSrgb("#e8dcc5", ...OVERLAYS.night)) < 0.02);
-  assert.ok(chroma(shadeRoom("#e8dcc5", "night")) > 0.03, shadeRoom("#e8dcc5", "night"));
-  assert.equal(shadeRoom("#e8dcc5", "day"), "#e8dcc5");
-});
-
-for (const mood of ["dusk", "night"]) test(`every Classic sprite colour keeps its colour at ${mood} and darkens as much as before`, () => {
-  const colours = spriteColours();
-  assert.ok(colours.length > 50, `${colours.length} colours`);
-  for (const c of ["#7d93ad", "#f3cfae", "#d97757", "#d98a3d"]) assert.ok(colours.includes(c), `${c}: a carpet, skin, shirt or coat is not checked`);
-  for (const c of colours) {
-    const lit = shadeRoom(c, mood), old = mixSrgb(c, ...OVERLAYS[mood]);
-    assert.ok(chroma(lit) >= chroma(old) - 0.005, `${c} at ${mood}: ${lit} (${chroma(lit).toFixed(3)}) < overlay ${old} (${chroma(old).toFixed(3)})`);
-    assert.ok(Math.abs(toOklab(lit)[0] - toOklab(old)[0]) < 0.03, `${c} at ${mood}: ${lit} L ${toOklab(lit)[0].toFixed(3)} vs overlay ${old} L ${toOklab(old)[0].toFixed(3)}`);
-  }
-});
 
 // ---- the audit ------------------------------------------------------------------------------------
 // Every text colour is at least 4.5:1 on each surface it is set on (WCAG 2.1 SC 1.4.3), and every status
@@ -213,15 +181,6 @@ test("working, blocked, done and idle each have their own word and their own mar
   // The shape is everything but the colour.
   const shapes = states.map((s) => dot(s).calls.map((c) => c.replace(/#[0-9a-f]{6}/g, "C")).join("."));
   assert.equal(new Set(shapes).size, 4, shapes.join(" | "));
-});
-
-test("the Classic view lights its room colour by colour, with no translucent overlay over it", () => {
-  const main = read("mods/office/main.js");
-  assert.doesNotMatch(main, /r\(0, 0, w, h, "#[0-9a-f]{8}"\)/, "a full-room overlay is back");
-  // Every sprite, mask and person main.js draws in the room takes the room's mood.
-  const calls = [...main.matchAll(/\b(spr|tint|person)\((?:[^()]|\([^()]*\))*\)/g)].map((m) => m[0]);
-  assert.ok(calls.length > 20, `${calls.length} calls`);
-  for (const call of calls) assert.match(call, /, mood\)$/, call);
 });
 
 // office.json's colors.board can be any hex (#36): boardSurface lightens one Board text can't be read
