@@ -108,12 +108,13 @@ test("every office command RECIPE.md names is one the mod answers, as is every p
 });
 
 // The GitHub owner the office is published under, read from the README's install line rather than
-// spelled here: herdr.dev/layouts/<owner>/office.
-const INSTALL_LINE = /^Read ~\/\.config\/herdr-app\/AGENTS\.md, then add this layout: herdr\.dev\/layouts\/([a-z0-9-]+)\/office$/m;
+// spelled here. The gallery names an entry by its repository, not by its layout:
+// herdr.dev/layouts/<owner>/herdr-office.
+const INSTALL_LINE = /^Read ~\/\.config\/herdr-app\/AGENTS\.md, then add this layout: herdr\.dev\/layouts\/([a-z0-9-]+)\/herdr-office$/m;
 const OWNER = INSTALL_LINE.exec(text("README.md"))?.[1];
 
 test("README's agent install prompt points at the gallery, under the owner RECIPE.md's pictures come from", () => {
-  assert.ok(OWNER, "README.md has no install line for herdr.dev/layouts/<owner>/office");
+  assert.ok(OWNER, "README.md has no install line for herdr.dev/layouts/<owner>/herdr-office");
   const hosts = [...RECIPE.matchAll(/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\//g)];
   assert.ok(hosts.length > 0, "RECIPE.md links no picture from the repository");
   for (const [, owner, repo] of hosts) assert.deepEqual([owner, repo], [OWNER, "herdr-office"]);
