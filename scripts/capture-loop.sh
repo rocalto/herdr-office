@@ -4,6 +4,7 @@
 # docs/office-loop.png (the still fallback).
 #
 #   scripts/capture-loop.sh              set up, record, encode, clean up
+#   scripts/capture-loop.sh stills       set up, save docs/office-panel.webp and docs/office-quota.webp, clean up
 #   scripts/capture-loop.sh setup        set up and leave the window open (prints its home)
 #   KEEP=1 scripts/capture-loop.sh       keep the window, the space and the frames afterwards
 #
@@ -18,8 +19,8 @@
 #
 # Needs: Herdr.app (HERDR_APP), ffmpeg with libx264, img2webp, python3.
 set -euo pipefail
-case "${1:-}" in ""|setup) ;; *) echo "usage: $0 [setup]" >&2; exit 2 ;; esac
-for tool in herdr-app ffmpeg ffprobe img2webp python3 bc; do
+case "${1:-}" in ""|setup|stills) ;; *) echo "usage: $0 [setup|stills]" >&2; exit 2 ;; esac
+for tool in herdr-app ffmpeg ffprobe img2webp cwebp python3 bc; do
   command -v "$tool" >/dev/null || { echo "capture-loop: needs $tool" >&2; exit 1; }
 done
 
@@ -30,7 +31,8 @@ OUT=${OUT:-$REPO/docs}
 FPS=${FPS:-12}            # output frames a second
 WIDTH=${WIDTH:-1600}      # output width in px
 LOOP_S=${LOOP_S:-10}      # recorded seconds
-CLICK_X=${CLICK_X:-0.272} CLICK_Y=${CLICK_Y:-0.17}  # the asking worker's desk, as a fraction of the frame
+CLICK_X=${CLICK_X:-0.31} CLICK_Y=${CLICK_Y:-0.15}  # the asking worker's desk, as a fraction of the frame
+ZOOM_STEPS=${ZOOM_STEPS:-1}  # zoom-in steps (x1.2 each) past Fit, so the room fills the frame
 # The timeline, in seconds from the first frame. The walk starts before it: the cooler is at the
 # far end of the room, and the loop shows the last steps, the drink and the start of the way back.
 COOLER_LEAD=${COOLER_LEAD:-12} ASK_AT=${ASK_AT:-1.5} CLICK_AT=${CLICK_AT:-6}
@@ -98,6 +100,7 @@ PY
     python3 -c 'import json,sys; print(json.load(sys.stdin).get("space",""))')
   do_ layout.hide '{"id":"office-panel"}'
   demo reset  # also stops the random outings: only the script moves people
+  local z; for z in $(seq "$ZOOM_STEPS"); do do_ office.zoom-in; done
   sleep 3     # the room settles
 }
 
@@ -183,7 +186,22 @@ PY
   ls -l "$OUT"/office-loop.*
 }
 
+# Two stills for the README: the panel open on the asking worker's terminal, and the Quota Card.
+still() { herdr-app shot "$work/$1.png" >/dev/null
+  cwebp -quiet -q 82 -resize "$WIDTH" 0 "$work/$1.png" -o "$OUT/$1.webp"; }
+stills() {
+  demo ask; sleep 1.5
+  demo open; sleep 3          # the panel slides in and the room re-fits beside it
+  still office-panel
+  do_ layout.hide '{"id":"office-panel"}'; demo reset; sleep 2
+  do_ office.quota; sleep 2
+  still office-quota
+  do_ office.quota
+  ls -l "$OUT"/office-panel.webp "$OUT"/office-quota.webp
+}
+
 setup
 if [ "${1:-}" = setup ]; then KEEP=1; exit 0; fi
+if [ "${1:-}" = stills ]; then stills; exit 0; fi
 record
 encode

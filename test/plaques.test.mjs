@@ -93,12 +93,12 @@ test("zone plaques never overlap in the 3D overview, 1 to 12 zones of one agent,
 });
 
 
-// Demo mode (props.demo): its ten zones as the office builds them, with their real head, working
+// Demo mode (props.demo): its five zones as the office builds them, with their real head, working
 // and needs-you counts. No ⋯ menus in the demo.
 test("zone plaques never overlap with demo mode's zones, at every window size", () => {
   const office = { ...DEMO_OFFICE, spaces: officeSpaces({ spaces: DEMO_SPACES, panes: DEMO_PANES, repoOf: DEMO_REPO_OF }) };
   const zones = spaceZones({ office, places: DEMO_PLACES }), status = new Map(DEMO.map((a) => [a.address, a.status]));
-  assert.equal(zones.length, 10);
+  assert.equal(zones.length, 5);
   const counts = zones.map((z) => z.addresses.length);
   const size = (i) => {
     const s = zones[i].addresses.map((a) => status.get(a));

@@ -9,17 +9,13 @@ import { parseUsage } from "./usage.js";
 export const DEMO_OFFICE = parseOffice(JSON.stringify({ name: "Bramble & Co.", sign: "BRAMBLE & CO.", refreshMinutes: 5 }));
 
 const O = "bramble-co";
-// The demo's Herdr spaces, each with its repos.
+// The demo's Herdr spaces, each with its repos: few enough that the room, fitted to the window, is
+// close enough to read the workers (the README's pictures come from it).
 const SPACE_REPOS = [
   { name: "Tidepool", repos: [`${O}/tidepool-desktop`, `${O}/tidepool-api`, `${O}/tidepool-web`, `${O}/tidepool-docs`] },
   { name: "Lanternfish", repos: [`${O}/lanternfish`] },
-  { name: "Marigold", repos: [`${O}/marigold`] },
   { name: "Ferry", repos: [`${O}/ferry`] },
-  { name: "Orchard", repos: [`${O}/orchard`] },
-  { name: "Toolbox", repos: [`${O}/toolbox`] },
-  { name: "Website", repos: [`${O}/website`] },
-  { name: "Switchboard", repos: [`${O}/switchboard`] },
-  { name: "Compass", repos: [`${O}/compass`] },
+  { name: "Orchard", repos: [`${O}/orchard`, `${O}/orchard-site`] },
 ];
 
 const demoPr = (repo, number, title, o = {}) => ({ number, title, url: `https://github.com/${repo}/pull/${number}`, draft: false,
@@ -43,16 +39,13 @@ export const DEMO_BOARD = {
     demoRepo(r("lanternfish"), [
       demoPr(r("lanternfish"), 8, "Night mode for the reader", { draft: true }),
       demoPr(r("lanternfish"), 9, "Bookmarks sync")], 17),
-    demoRepo(r("marigold"), [], 10),
     demoRepo(r("ferry")),
     demoRepo(r("orchard"), [
       demoPr(r("orchard"), 3, "Harvest planner", { mergeable: "CONFLICTING" }),
-      demoPr(r("orchard"), 4, "Weekly box emails", { checks: "PENDING" })], 2),
-    demoRepo(r("toolbox")),
-    demoRepo(r("website")),
-    demoRepo(r("switchboard"), [demoPr(r("switchboard"), 21, "Call queue colours"),
-      demoPr(r("switchboard"), 22, "Bump left-pad from 1.2 to 1.3", { bot: true })], 3),
-    demoRepo(r("compass"), [demoPr(r("compass"), 5, "Offline trail maps", { checks: "ERROR" })]),
+      demoPr(r("orchard"), 4, "Weekly box emails", { checks: "PENDING" }),
+      demoPr(r("orchard"), 5, "Offline orchard maps", { checks: "ERROR" })], 2),
+    demoRepo(r("orchard-site"), [demoPr(r("orchard-site"), 21, "Seasonal price list"),
+      demoPr(r("orchard-site"), 22, "Bump left-pad from 1.2 to 1.3", { bot: true })], 3),
   ]),
 };
 
@@ -62,12 +55,12 @@ export const DEMO_SPACES = SPACE_REPOS.map((p, i) => ({ id: `demo-s${i}`, index:
 export const DEMO_PANES = SPACE_REPOS.flatMap((p, i) => p.repos.map((repo, j) => ({ tab: `demo-t${i}-${j}`, cwd: `/demo/${repo}` })));
 export const DEMO_REPO_OF = Object.fromEntries(SPACE_REPOS.flatMap((p) => p.repos.map((repo) => [`/demo/${repo}`, repo])));
 
-// Agents in three spaces and two in a space the office doesn't list (Other); the rest are empty zones.
+// Agents in three spaces and two in a space the office doesn't list (Other); Orchard is an empty zone.
 // Each agent names its space by index into SPACE_REPOS, or null for the unlisted one.
 const OTHER = { id: "demo-other", name: "Scratch" };
 export const DEMO = [[0, "working", "fix login"], [0, "blocked", "migrate db"], [0, "done", "write tests"], [0, "idle", "docs"],
   [0, "working", "refactor api"], [1, "idle", "triage"], [1, "idle", "lunch"], [1, "done", "ship it"], [1, "working", "perf pass"],
-  [3, "idle", "standup"], [3, "blocked", "deploy"], [3, "idle", "coffee"], [null, "working", "spike"], [null, "blocked", "laptop setup"]]
+  [2, "idle", "standup"], [2, "blocked", "deploy"], [2, "idle", "coffee"], [null, "working", "spike"], [null, "blocked", "laptop setup"]]
   .map(([space, status, tab_name], i) => {
     const sp = space == null ? OTHER : DEMO_SPACES[space];
     return { address: `demo${i}`, status, tab_name, space: sp.id, space_name: sp.name, title: "", program: { name: i % 3 ? "claude" : "codex" }, focused: i === 0 };
