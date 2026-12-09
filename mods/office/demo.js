@@ -73,8 +73,10 @@ export const DEMO = [[0, "working", "fix login"], [0, "blocked", "migrate db"], 
     return { address: `demo${i}`, status, tab_name, space: sp.id, space_name: sp.name, title: "", program: { name: i % 3 ? "claude" : "codex" }, focused: i === 0 };
   });
 const repoOfSpace = (id) => SPACE_REPOS[DEMO_SPACES.findIndex((x) => x.id === id)]?.repos[0] ?? null;
+// Whoever went to lunch has been idle long enough to doze off at their desk (pose.js asleep).
+const DOZED = { lunch: 25 * 60_000 };
 export const DEMO_PLACES = DEMO.map((a) => ({ address: a.address, status: a.status, name: a.tab_name, space: a.space, spaceName: a.space_name,
-  cwd: null, branch: null, machine: null, repo: repoOfSpace(a.space), since: null }));
+  cwd: null, branch: null, machine: null, repo: repoOfSpace(a.space), since: DOZED[a.tab_name] ? Date.now() - DOZED[a.tab_name] : null }));
 
 // Model quota for the 3D Whiteboard (usage.js): three made-up model groups, so every severity shows
 // on a Weekly or a Five-Hour bar, with refills from minutes to days away and one already available.

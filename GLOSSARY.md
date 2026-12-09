@@ -103,12 +103,16 @@ The Agent has stopped and waits on the person, so it outranks every other Status
 _Avoid_: blocked (in anything a person reads), waiting, stuck
 
 **Done**:
-The Agent finished its task and has not been given another; its Worker leans back beside a tick.
+The Agent finished its task and has not been given another; its Worker leans back beside a tick, now and then looking round, and Dozes after twice an Idle Worker's while.
 _Avoid_: complete, finished, idle
 
 **Idle**:
-The Agent is at a prompt with nothing to do; its Worker sips a mug at a quiet prompt, and may go on a Trip.
+The Agent is at a prompt with nothing to do; its Worker looks round, checks a phone or stretches at a quiet prompt, may go on a Trip, and Dozes after a few minutes.
 _Avoid_: waiting, paused, off
+
+**Dozing**:
+An Idle Worker asleep at the Desk after five to seven minutes (pose.js asleep): slumped on folded arms, Zs rising, its screen Off. It goes on no Trip, and wakes the moment its Status changes. Not a Status.
+_Avoid_: sleeping agent, suspended
 
 **Off**:
 The dark screen of a Desk with no Agent.

@@ -7,6 +7,10 @@ import { BOARD_LOOK } from "./usage.js";
 import { worldPlan, cutAway, inFront, hazeAt, CUT, STOREY, FACADE_STOREYS, WORLD_COLOURS as WC } from "./world.js";
 
 const WALL = 2.54;
+// How close the camera must be for the room's small details (a worker's eyes, a desk's things), and
+// how far away it is when even their hands are too small to see (main.js then holds poses still).
+const DETAIL = 69, DISTANT = 27;
+export const isDistant = (camera) => camera.focal / camera.distance < DISTANT;
 const TAU = Math.PI * 2;
 const UP = [0, 0, 1];
 const LIGHT = [0.30, 0.48, 0.82];
@@ -116,8 +120,8 @@ function painter(camera, mood, haze = null) {
     // A colour lit as a face with this normal is, then hazed by amount (0 to 1).
     tone: (color, amount = 0, normal = null) => hazed(normal ? shade(color, normal) : color, amount),
     flush() { done.push(...collect()); layers = [[], [], [], []]; surfaces = []; },
-    detail: camera.focal / camera.distance >= 69,
-    distant: camera.focal / camera.distance < 27,
+    detail: camera.focal / camera.distance >= DETAIL,
+    distant: isDistant(camera),
     onScreen(x, y, z, radius) {
       const p = project(camera, x, y, z), pad = radius * p.scale;
       return p.x + pad >= 0 && p.x - pad <= width && p.y + pad >= 0 && p.y - pad <= height;
@@ -133,6 +137,15 @@ function painter(camera, mood, haze = null) {
       }
       const face = projected(points, hazed(light ? shade(color, normal) : color, amount), anchor, bias);
       if (face) surfaces.push(face);
+    },
+    // Flat shapes that always face the eye, in its right/up plane round `center`: polys in world
+    // units. `bias` pulls them in front of what is round them (a sleeper's Zs over their head).
+    billboard(center, polys, color, bias = 0.4) {
+      for (const poly of polys) {
+        const points = poly.map(([u, v]) => add(center, add(mul(camera.right, u), mul(camera.up, v))));
+        const face = projected(points, color, center, bias);
+        if (face) surfaces.push(face);
+      }
     },
     // What to paint, in order: [{ run, color }], each run a list of polygons in screen px.
     paints: () => done.length ? [...done, ...collect()] : collect(),
@@ -539,12 +552,25 @@ const SCREEN = {
   working: "#223745", blocked: "#b93830", done: "#236047", idle: "#29343b", off: "#23282f",
 };
 
+// A desk's monitor: its stand and case, and the power light under the screen (desk piece).
 function monitor(draw, x, y, z, status, size = 1) {
   const w = 0.66 * size, h = 0.435 * size;
   const top = z + 0.166 * size;
   box(draw, x - 0.167 * size, y - 0.08, z, 0.334 * size, 0.21, 0.025, "#454b50");
   box(draw, x - 0.038, y + 0.014, z + 0.025, 0.076, 0.072, 0.175 * size, "#48535a");
   box(draw, x - w / 2, y - 0.017, top, w, 0.10, h, "#343c42");
+  if (draw.detail && draw.visible.includes(3)) {
+    const d = y + 0.086, u = w / 2 - 0.064, v = 0.015;
+    draw.face([[x + u, d, top + v], [x + u, d, top + v + 0.014], [x + u + 0.028, d, top + v + 0.014], [x + u + 0.028, d, top + v]],
+      status === "off" ? "#545757" : "#879382", false, AXES[3], [x, y + 0.083, top + h / 2], 0.005);
+  }
+}
+
+// What the monitor shows (seat piece): it changes with the worker's status and pose, so it is drawn
+// with them, after the desk whenever the screen faces the eye, and the desk itself stays put.
+function monitorScreen(draw, x, y, z, status, size = 1, scroll = 0) {
+  const w = 0.66 * size, h = 0.435 * size;
+  const top = z + 0.166 * size;
   const anchor = [x, y + 0.083, top + h / 2];
   const front = draw.visible.includes(3);
   const screen = (u, v, w, h, color, layer = 0) => {
@@ -562,8 +588,9 @@ function monitor(draw, x, y, z, status, size = 1) {
   if (status === "working") {
     const ink = ["#9bc4b1", "#86a9c1", "#d7ac76"];
     for (let i = 0, steps = draw.detail ? 1 : draw.distant ? 3 : 2; i < 5; i += steps) {
-      const l = (i % 3 - 1) * 0.028;
-      screen(-0.247 * size + l, (0.09 + i * 0.048) * size, (0.17 + (i * 3 % 5) * 0.028) * size, 0.013, ink[i % 3], 1);
+      // The code scrolls up a line at a time while its worker types (pose.js scroll).
+      const k = i + scroll, l = (k % 3 - 1) * 0.028;
+      screen(-0.247 * size + l, (0.09 + i * 0.048) * size, (0.17 + (k * 3 % 5) * 0.028) * size, 0.013, ink[k % 3], 1);
     }
   } else if (status === "blocked") {
     screen(-0.021 * size, 0.177 * size, 0.042 * size, 0.141 * size, "#fff4de", 1);
@@ -572,26 +599,18 @@ function monitor(draw, x, y, z, status, size = 1) {
     line(-0.108 * size, 0.194 * size, -0.034 * size, 0.139 * size, "#edffed", 0.018 * size);
     line(-0.034 * size, 0.139 * size, 0.114 * size, 0.269 * size, "#edffed", 0.018 * size);
   }
-  if (draw.detail) screen(w / 2 - 0.064, 0.015, 0.028, 0.014, status === "off" ? "#545757" : "#879382", 1);
 }
 
 function workstation(draw, d, i, seed) {
   const { x, y, a } = d;
   if (!draw.onScreen(x + 1, y + 0.91, 0.70, 1.9)) return;
   const status = a?.status ?? "off", wood = i % 4 === 1 ? "#b59776" : "#e3d8c7";
-  const seat = seatOf(d), sx = seat.x, sy = seat.y;
-  const blocked = a?.status === "blocked";
-  const facing = blocked ? [0.30, 0.954] : [0, -1];
   if (!draw.detail) {
     shadow(draw, x + 1, y + 0.70, 0.95, 0.70);
     for (const u of [x + 0.12, x + 1.78]) box(draw, u, y + 0.145, 0.019, 0.076, 0.55, 0.74, "#526063");
     box(draw, x + 0.07, y + 0.084, 0.746, 1.86, 0.767, 0.086, wood);
     monitor(draw, x + 0.93, y + 0.30, 0.833, status);
     if (!draw.distant) draw.face(plane(x + 0.644, y + 0.59, 0.57, 0.15, 0.843), "#797f7e");
-    box(draw, sx - 0.197, sy - 0.174, 0.42, 0.39, 0.36, 0.101, "#566667");
-    if (!draw.distant) box(draw, sx - 0.046, sy - 0.044, 0.05, 0.096, 0.091, 0.38, "#626b64");
-    box(draw, sx - 0.22, sy + (blocked ? -0.22 : 0.17), 0.51, 0.44, 0.065, blocked ? 0.24 : 0.465, "#566768");
-    if (a && !d.away) worker(draw, a, sx, sy, facing, true, 0);
     return;
   }
   const look = deskLook(i, seed);
@@ -634,42 +653,111 @@ function workstation(draw, d, i, seed) {
       pillar(draw, left, y + 0.568, 0.967, 0.061, 0.067, 0.004, "#665547");
       box(draw, left + 0.064, y + 0.547, 0.881, 0.054, 0.029, 0.055, "#a98468");
   }
-
-  const arm = blocked ? -0.18 : 0.18;
-  shadow(draw, sx, sy, 0.42, 0.34);
-  pillar(draw, sx, sy, 0.045, 0.23, 0.26, 0.056, "#434e55", 6);
-  pillar(draw, sx, sy, 0.077, 0.048, 0.047, 0.44, "#60686a", 7);
-  box(draw, sx - 0.247, sy - 0.215, 0.435, 0.494, 0.427, 0.116, "#526363");
-  box(draw, sx - 0.233, sy + arm - 0.037, 0.51, 0.466, 0.09, blocked ? 0.24 : 0.515, "#586a6c");
-  if (a && !d.away) worker(draw, a, sx, sy, facing, true, 0);
 }
 
-function worker(draw, a, x, y, facing, sit, swing) {
-  const style = look(a), status = a.status;
+// A desk's seat: what its screen shows, the chair, and the worker in it unless they are out
+// (main.js gives it its own piece, ordered against the desk as a walker in that chair would be). A
+// typist, a waving hand or a sleeper's Zs redraw only this, never the desk.
+function seatPiece(draw, d) {
+  const { x, y, a } = d;
+  if (!draw.onScreen(x + 1, y + 0.91, 0.70, 1.9)) return;
+  // A sleeper's screen has gone dark; a typist's code scrolls (pose.js).
+  const pose = a && !d.away ? d.pose : null, status = a?.status ?? "off";
+  const screen = pose?.act === "sleep" ? "off" : status, scroll = pose?.scroll ?? 0;
+  const { x: sx, y: sy } = seatOf(d), blocked = status === "blocked";
+  const facing = blocked ? [0.30, 0.954] : [0, -1];
+  if (!draw.detail) {
+    monitorScreen(draw, x + 0.93, y + 0.30, 0.833, screen, 1, scroll);
+    box(draw, sx - 0.197, sy - 0.174, 0.42, 0.39, 0.36, 0.101, "#566667");
+    if (!draw.distant) box(draw, sx - 0.046, sy - 0.044, 0.05, 0.096, 0.091, 0.38, "#626b64");
+    box(draw, sx - 0.22, sy + (blocked ? -0.22 : 0.17), 0.51, 0.44, 0.065, blocked ? 0.24 : 0.465, "#566768");
+  } else {
+    monitorScreen(draw, x + 0.946, y + 0.299, 0.833, screen, 1, scroll);
+    const arm = blocked ? -0.18 : 0.18;
+    shadow(draw, sx, sy, 0.42, 0.34);
+    pillar(draw, sx, sy, 0.045, 0.23, 0.26, 0.056, "#434e55", 6);
+    pillar(draw, sx, sy, 0.077, 0.048, 0.047, 0.44, "#60686a", 7);
+    box(draw, sx - 0.247, sy - 0.215, 0.435, 0.494, 0.427, 0.116, "#526363");
+    box(draw, sx - 0.233, sy + arm - 0.037, 0.51, 0.466, 0.09, blocked ? 0.24 : 0.515, "#586a6c");
+  }
+  if (a && !d.away) worker(draw, a, sx, sy, facing, true, 0, pose);
+}
+
+// A seated worker's act when no pose is given; how far each act leans them toward the desk.
+const RESTING = { working: "type", blocked: "wave", done: "lounge" };
+const LEAN = { type: 0.105, think: 0.07, phone: 0.06, lounge: -0.09, sleep: 0.30 };
+const lerp3 = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+// A Z of half-size s and stroke w, as three quads in the billboard's plane.
+const zee = (s, w) => [[[-s, s], [s, s], [s, s - w], [-s, s - w]],
+  [[s - w * 1.4, s - w], [s, s - w], [-s + w * 1.4, -s + w], [-s, -s + w]], [[-s, -s + w], [s, -s + w], [s, -s], [-s, -s]]];
+
+// A worker, walking (swing: their stride, -1 to 1) or seated in `pose` (pose.js seatedPose).
+function worker(draw, a, x, y, facing, sit, swing, pose = null) {
+  const style = look(a), act = sit ? pose?.act ?? RESTING[a.status] ?? "rest" : null, sleep = act === "sleep";
   const t = ([u, v, z]) => [x + facing[1] * u + facing[0] * v, y - facing[0] * u + facing[1] * v, z];
   const b = (p, q, w, d, c) => beam(draw, t(p), t(q), w, d, c);
   const ellipsoid = (at, r, c, start, end, sides = 8, bands = 3) => shell(draw, at, r, c, t, start, end, sides, bands);
-  const lean = sit ? status === "working" ? 0.105 : status === "done" ? -0.09 : 0 : swing * 0.016;
-  const torsoZ = sit ? 0.57 : 0.79, shoulders = sit ? 0.975 : 1.23;
-  const headZ = shoulders + 0.179;
+  const lean = sit ? (LEAN[act] ?? 0) - (act === "stretch" ? (pose?.stretch ?? 0) * 0.06 : 0) : swing * 0.016;
+  const torsoZ = sit ? 0.57 : 0.79, shoulders = (sit ? 0.975 - (sleep ? 0.07 : 0) : 1.23) + (sleep ? (pose?.breath ?? 0) * 0.012 : 0);
   const bob = sit ? 0 : Math.abs(swing) * 0.036;
   const skin = style.skin, pants = style.legs, shirt = style.shirt;
+  // The head: dropped onto folded arms asleep, bowed over a phone, turned by the pose's yaw.
+  // at(du, dv, dz): a point on the head, in its own turned frame.
+  const head = [0, lean + 0.014 + (sleep ? 0.22 : act === "phone" ? 0.03 : 0), shoulders + 0.179 + (sleep ? -0.03 : act === "phone" ? -0.035 : 0) + bob];
+  const yaw = pose?.yaw ?? 0, cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const at = (du, dv, dz) => [head[0] + du * cos + dv * sin, head[1] - du * sin + dv * cos, head[2] + dz];
+
+  // Each arm's elbow and wrist.
+  const arm = (s) => {
+    const u = s * 0.205, rest = [[u + s * 0.025, lean + 0.051, 0.749], [s * 0.145, 0.253, 0.702]];
+    if (!sit) {
+      const v = -s * swing * 0.20;
+      return [[u + s * 0.034, v * 0.54, 1.014 + bob], [u + s * 0.031, v, 0.802 + bob]];
+    }
+    const keys = (lift = 0) => [[u + s * 0.014, lean + 0.137, 0.823 + lift * 0.02], [s * 0.126, lean + 0.417 - lift * 0.015, 0.883 + lift * 0.045]];
+    switch (act) {
+      case "type": return keys(pose?.lift?.[s < 0 ? 0 : 1] ?? 0);
+      case "think": return s === 1 ? [[0.21, lean + 0.25, 0.80], at(0.035, 0.11, -0.17)] : keys();
+      case "wave": {
+        if (s !== 1) return rest;
+        const w = (pose?.wave ?? 0) * 0.07;
+        return [[0.342, lean + 0.076, shoulders + 0.079], [0.335 + w, lean + 0.142, shoulders + 0.379 - Math.abs(w) * 0.3]];
+      }
+      case "lounge": return [[u + s * 0.126, lean - 0.098, 0.875], [u + s * 0.081, lean + 0.095, 0.864]];
+      case "phone": return [[u + s * 0.02, lean + 0.12, 0.79], [s * 0.045, lean + 0.30, 0.97]];
+      case "stretch": {
+        const k = pose?.stretch ?? 0;
+        return [lerp3(rest[0], [u + s * 0.07, lean - 0.02, shoulders + 0.26], k), lerp3(rest[1], [s * 0.08, lean - 0.04, shoulders + 0.53], k)];
+      }
+      case "sleep": return [[u + s * 0.07, lean + 0.20, 0.87], [-s * 0.10, lean + 0.34, 0.89]];
+      default: return rest;
+    }
+  };
+
+  // A sleeper's Zs, rising from their head and fading as they go.
+  if (sleep) for (let i = 0; i < 3; i++) {
+    const k = ((pose?.z ?? 0.5) + i / 3) % 1, size = 0.06 + 0.05 * k;
+    const alpha = Math.round(255 * Math.min(1, (1 - k) * 1.6)).toString(16).padStart(2, "0");
+    draw.billboard(t([0.22 + 0.34 * k, head[1] - 0.05, head[2] + 0.22 + 0.5 * k]), zee(size, size * 0.38), "#f6f1e7" + alpha);
+  }
+  if (act === "phone") box(draw, -0.045, lean + 0.29, 0.95, 0.09, 0.018, 0.15, "#2a2d33", t);
+
   if (!draw.detail) {
-    const chest = [0, lean, shoulders + bob], head = [0, lean + 0.014, headZ + bob];
-    b([0, -0.01, torsoZ + bob - 0.045], chest, 0.37, 0.23, shirt);
+    b([0, -0.01, torsoZ + bob - 0.045], [0, lean, shoulders + bob], 0.37, 0.23, shirt);
     ellipsoid(head, [0.143, 0.14, 0.176], skin, 0, Math.PI, 6, 2);
-    if (style.style !== "bald") ellipsoid([0, head[1] - 0.021, head[2] + 0.023], [0.153, 0.148, 0.170], style.hair, 0, Math.PI * 0.56, 6, 1);
+    if (style.style !== "bald") ellipsoid(at(0, -0.021, 0.023), [0.153, 0.148, 0.170], style.hair, 0, Math.PI * 0.56, 6, 1);
     if (sit && draw.distant) b([0, 0.03, torsoZ], [0, 0.264, 0.08], 0.302, 0.139, pants);
     for (const s of [-1, 1]) {
       const offset = s * swing * 0.22, u = s * 0.107;
       const foot = [u, sit ? 0.264 : offset, 0.07 + (!sit && s * swing > 0 ? bob : 0)];
       if (!sit || !draw.distant) b([u, sit ? 0.04 : 0, torsoZ + bob], foot, 0.144, 0.135, pants);
       if (!sit) b([s * 0.20, lean, shoulders + bob - 0.03], [s * 0.23, -offset, 0.82 + bob], 0.094, 0.092, skin);
-      if (sit && status === "working") b([s * 0.19, lean, shoulders - 0.035], [s * 0.122, lean + 0.42, 0.88], 0.102, 0.09, skin);
-    }
-    if (sit && status === "blocked") {
-      b([0.16, lean, shoulders - 0.03], [0.344, 0.076, shoulders + 0.11], 0.126, 0.13, shirt);
-      b([0.344, 0.076, shoulders + 0.11], [0.33, 0.12, shoulders + 0.385], 0.10, 0.094, skin);
+      // Seated, the arms show only when they reach out from the body.
+      else if (act !== "rest" && act !== "lounge" && (act !== "wave" || s === 1)) {
+        const [elbow, wrist] = arm(s);
+        b([s * 0.19, lean, shoulders - 0.035], elbow, 0.126, 0.12, shirt);
+        b(elbow, wrist, 0.10, 0.094, skin);
+      }
     }
     return;
   }
@@ -684,44 +772,27 @@ function worker(draw, a, x, y, facing, sit, swing) {
   }
 
   b([0, -0.01, torsoZ + bob - 0.045], [0, lean, shoulders + bob + 0.017], 0.368, 0.231, shirt);
-  b([0, lean, shoulders + bob - 0.006], [0, lean, shoulders + bob + 0.12], 0.118, 0.116, skin);
+  const neck = [0, lean, shoulders + bob - 0.006];
+  b(neck, lerp3(neck, head, 0.65), 0.118, 0.116, skin);
   for (const s of [-1, 1]) {
-    const u = s * 0.205, sh = [u, lean, shoulders + bob - 0.036];
-    let elbow, wrist;
-    if (sit && status === "blocked" && s === 1) {
-      elbow = [0.342, lean + 0.076, shoulders + 0.079];
-      wrist = [0.335, lean + 0.142, shoulders + 0.379];
-    } else if (sit && status === "working") {
-      elbow = [u + s * 0.014, lean + 0.137, 0.823];
-      wrist = [s * 0.126, lean + 0.417, 0.883];
-    } else if (sit && status === "done") {
-      elbow = [u + s * 0.126, lean - 0.098, 0.875];
-      wrist = [u + s * 0.081, lean + 0.095, 0.864];
-    } else if (sit) {
-      elbow = [u + s * 0.025, lean + 0.051, 0.749];
-      wrist = [s * 0.145, 0.253, 0.702];
-    } else {
-      const v = -s * swing * 0.20;
-      elbow = [u + s * 0.034, v * 0.54, 1.014 + bob];
-      wrist = [u + s * 0.031, v, 0.802 + bob];
-    }
-    b(sh, elbow, 0.131, 0.133, shirt);
+    const [elbow, wrist] = arm(s);
+    b([s * 0.205, lean, shoulders + bob - 0.036], elbow, 0.131, 0.133, shirt);
     b(elbow, wrist, 0.098, 0.097, skin);
     ellipsoid(wrist, [0.055, 0.050, 0.069], skin, 0, Math.PI, 6, 2);
   }
 
-  const head = [0, lean + 0.014, headZ + bob];
   ellipsoid(head, [0.141, 0.138, 0.173], skin, 0, Math.PI, 9, 4);
   if (style.style !== "bald") {
-    ellipsoid([head[0], head[1] - 0.018, head[2] + 0.025], [0.153, 0.147, 0.172], style.hair, 0, Math.PI * 0.56, 9, 3);
-    if (style.style === "long" || style.style === "bun") {
-      ellipsoid([0, lean - 0.105, headZ - 0.044 + bob], [0.134, 0.071, 0.146], style.hair);
-    }
-    if (style.style === "bun") ellipsoid([0, lean - 0.137, headZ + 0.113 + bob], [0.086, 0.075, 0.076], style.hair);
+    ellipsoid(at(0, -0.018, 0.025), [0.153, 0.147, 0.172], style.hair, 0, Math.PI * 0.56, 9, 3);
+    if (style.style === "long" || style.style === "bun") ellipsoid(at(0, -0.119, -0.044), [0.134, 0.071, 0.146], style.hair);
+    if (style.style === "bun") ellipsoid(at(0, -0.151, 0.113), [0.086, 0.075, 0.076], style.hair);
   }
-  // The pupils and nose face the direction of travel in every camera view.
-  for (const s of [-1, 1]) box(draw, s * 0.048 - 0.011, lean + 0.144, headZ + bob - 0.003, 0.022, 0.016, 0.025, "#463b37", t);
-  ellipsoid([0, lean + 0.147, headZ + bob - 0.041], [0.022, 0.024, 0.026], skin, 0, Math.PI, 6, 2);
+  // The pupils and nose face the way the head turns, in every camera view; a sleeper's eyes are shut.
+  for (const s of [-1, 1]) {
+    const eye = at(s * 0.048, 0.130, sleep ? -0.012 : -0.003);
+    box(draw, eye[0] - 0.011, eye[1], eye[2] + (sleep ? 0.009 : 0), 0.022, 0.016, sleep ? 0.007 : 0.025, "#463b37", t);
+  }
+  ellipsoid(at(0, 0.133, -0.041), [0.022, 0.024, 0.026], skin, 0, Math.PI, 6, 2);
 }
 
 const FORWARD = { front: [1, 0], "front-l": [0, 1], back: [0, -1], "back-l": [-1, 0] };
@@ -976,6 +1047,7 @@ export function drawScenePiece(scene, part) {
       }
       case "furniture": furniture(draw, plan, part.name); break;
       case "desk": workstation(draw, part.desk, part.index, seed); break;
+      case "seat": seatPiece(draw, part.desk); break;
       case "walker": walkerGeometry(draw, part.walker, calm); break;
       case "cat": if (cat) roomCat(draw, cat, calm); break;
     }

@@ -3,13 +3,14 @@ import { h_flex, v_flex } from "gpui-base";
 import { agents, spaces, props, run, exec, setAgentOrder, knownAgents, layout, focused, nextCommand, panes, terminals, shared, setShared,
   checking, window as appWindow, readTextFile, appHome, home, layoutOptions, settings, pickFolder, openOverlay, closeOverlay } from "herdr";
 import { UI, TYPE, ART, txt, ZONES, CATS } from "./art.js";
-import { oneOf, carpetColours } from "./seeded.js";
+import { oneOf, carpetColours, seedOf } from "./seeded.js";
+import { seatedPose, asleep, POSE_MS, POSE_ZOOM } from "./pose.js";
 import { waypoint, spotTaken, othersAhead, stepAlong, stepTrip, chooseOuting, catPauseMs, PATIENCE } from "./walk.js";
 import { appearanceWatcher } from "./look.js";
 import { placePlaques, plaqueItem, plaqueWidth, needWords, newSpaceItem, PLAQUE_H } from "./plaques.js";
 import { fitOffice, seatOf, aisleOf, route, facingOf, viewOrder, BODY_REACH, placeOf, wallPlan, stackLabels, walkPosition, newSpaceSpot, deskFootprint, bodyFootprint } from "./iso.js";
 import { OVERVIEW, eyeOf, fitPerspective, magnify, orbit, pan, project, anchorFocus, deskFocus, zoneOverview, seatAim, zoneAim, moveTo, nudge, grab, aimAt, advance, destination, resting } from "./camera.js";
-import { drawScenePiece, sceneFurniture, quotaKey, boardCaptionPoint, whiteboardHitBox } from "./scene.js";
+import { drawScenePiece, isDistant, sceneFurniture, quotaKey, boardCaptionPoint, whiteboardHitBox } from "./scene.js";
 import { FRAME_MS, frameClock, sceneBusy } from "./frames.js";
 import { panelState, panelEdges, revealStep, shellFollowAction, shellMoved, isShellPane, overlaysFromStatus, revealFocusAction, repoLookupDue, jumpAction, focusLossAction, DESK_START_MS, KEYS, boardTargets, needsRows, moveSelection, parseOffice, officeLook, cwdKey, placeAgents, boardModel, spaceZones, zoneFolder, officeSpaces, topicSearches, agentContext, wallRows, updatedLabel, fetchDue, formatAge, firstLine, folderName, withKey, OFFICE_ACTIONS, isGithubUrl, demoTurn, toggleAsk, noteActivity, detectStalledAgents, workerTag, stateAge } from "./rules.js";
 import { openOnAgent, revealAgent, revealTab, closePanel, togglePanel } from "./panel.js";
@@ -188,7 +189,15 @@ export default class Office extends View {
       return this.framesWanted(now);
     });
     this.frames.wake();
+    // Seated workers typing, waving, looking round or asleep, at POSE_MS, and only while one of them
+    // moves in a room on screen. While the walkers' clock runs it draws the poses too.
+    this.poseFrames = frameClock(cx.timer, POSE_MS, (cx) => {
+      if (!this.frames.running && this.updatePerspective(cx)) { this.ownRender = true; cx.notify(); }
+      return this.posesWanted();
+    });
   }
+
+  posesWanted() { return !!this.posesMoving && !!this.sceneDisplayed && this.wasVisible && !this.calm; }
 
   framesWanted(now) {
     return sceneBusy({ displayed: !!this.sceneDisplayed,
@@ -199,6 +208,7 @@ export default class Office extends View {
   // look and every camera move; role copies (no room) have no frame timer.
   wakeFrames(now = Date.now()) {
     if (this.frames && !this.frames.running && this.framesWanted(now)) this.frames.wake();
+    if (this.poseFrames && !this.poseFrames.running && this.posesWanted()) this.poseFrames.wake();
   }
 
   refresh(reason, cx) {
@@ -671,6 +681,12 @@ export default class Office extends View {
     if (pane) run("pane.focus", { pane });
   }
 
+  // Whether a worker has sat idle (or done) long enough to nod off at their desk (pose.js asleep).
+  dozing(a, now) {
+    const s = this.since?.[a.address];
+    return asleep(a.status, s ? now - s.at : null, seedOf(a.address));
+  }
+
   // Who may get up now: idle or done, at their desk and not already out.
   seatedWalkers(list) { return list.filter((a) => canWalk(a) && this.seats[a.address] && !this.trips[a.address]); }
 
@@ -678,7 +694,7 @@ export default class Office extends View {
     // Leave most of the room at their desks, regardless of how many agents are idle. A scripted
     // demo (demoCommand) sends people out itself.
     if (this.scripted || Object.values(this.trips).some((trip) => trip.spot)) return false;
-    const outing = chooseOuting(this.seatedWalkers(list), Math.random, { eager: this.demo ? 4 : 1 });
+    const outing = chooseOuting(this.seatedWalkers(list).filter((a) => !this.dozing(a, now)), Math.random, { eager: this.demo ? 4 : 1 });
     return outing ? this.sendOut(outing.who, outing.spot, now) : false;
   }
 
@@ -1182,18 +1198,32 @@ export default class Office extends View {
     const scene = { camera, plan, zones: this.zones, cat, hour: date.getHours(), minute: date.getMinutes(),
       door: this.door > now, seed: this.seed, calm: this.calm, mood, dark, quota: this.snap().quota };
     const viewKey = JSON.stringify(camera);
-    // A piece of furniture, a desk, a walker or the cat also has a footprint for viewOrder: the floor
-    // the furniture covers, the desk's two cells with its chair, a body's reach round its feet.
+    // A piece of furniture, a desk, a seat, a walker or the cat also has a footprint for viewOrder: the
+    // floor the furniture covers, the desk's two cells with its chair, a body's reach round its feet (a
+    // seat's is its worker's, so it sorts against its desk as a walker in that chair does).
     const slot = (id, part, key, x, y, footprint) => ({ id, part, scene, key: `${viewKey}|${mood}|${dark}|${key}`,
       depth: x == null ? Infinity : project(camera, x, y, 0).depth, ...footprint });
     const parts = [slot("floor", { kind: "floor" }, JSON.stringify(scene.zones))];
     if (camera.view[0] > 0.001) parts.push(slot("wall-x", { kind: "wall", axis: "x" }, `${scene.door}:${scene.hour}:${scene.minute}`));
     if (camera.view[1] > 0.001) parts.push(slot("wall-y", { kind: "wall", axis: "y" }, quotaKey(scene.quota)));
     for (const { name, x, y, footprint } of sceneFurniture(plan)) parts.push(slot(`furniture-${name}`, { kind: "furniture", name }, "", x, y, footprint));
+    // What each seated worker is doing this frame (pose.js): held still under reduced motion, and
+    // unless the camera is zoomed in to a zone or a desk (POSE_ZOOM) and near enough to see hands.
+    // posesMoving: whether any of them wants frames.
+    const still = !!this.calm || (this.view?.current?.zoom ?? 1) < POSE_ZOOM || isDistant(camera);
+    this.posesMoving = false;
     for (const [index, d] of desks.entries()) {
       const a = d.a, desk = { ...d, away: !!this.trips[a?.address] };
-      const key = JSON.stringify([index, d.x, d.y, desk.away, a?.address, a?.status, a?.app, a?.program?.name, a?.focused, a?.name, a?.title]);
-      parts.push(slot(`desk-${index}`, { kind: "desk", index, desk }, key, d.x + 1, d.y + 0.88, deskFootprint(d)));
+      if (a && !desk.away) {
+        const s = this.since?.[a.address];
+        desk.pose = seatedPose({ status: a.status, sinceMs: s ? now - s.at : null, now, seed: seedOf(a.address), still });
+        if (desk.pose.moving) this.posesMoving = true;
+      }
+      // The desk changes only with its place and whether anyone works there (its power lights); the
+      // seat (screen, chair and worker) with everything else, a pose included.
+      parts.push(slot(`desk-${index}`, { kind: "desk", index, desk }, JSON.stringify([index, d.x, d.y, !!a]), d.x + 1, d.y + 0.88, deskFootprint(d)));
+      const seat = seatOf(d), key = JSON.stringify([d.x, d.y, desk.away, a?.address, a?.status, a?.app, a?.program?.name, desk.pose?.key]);
+      parts.push(slot(`seat-${index}`, { kind: "seat", index, desk }, key, seat.x, seat.y, bodyFootprint(seat.x, seat.y)));
     }
     for (const walker of walkers) {
       const key = [walker.x, walker.y, walker.facing, walker.step, walker.phase, walker.a.status].join("|");
