@@ -80,7 +80,7 @@ test("the recipe and the gallery picture sit at the folder's root", () => {
 const RECIPE = readFileSync(at("RECIPE.md"), "utf8");
 
 test("RECIPE.md has the gallery brief's five sections in order after the header, and no placeholder", () => {
-  assert.match(RECIPE, /^# Office\n\n[^\n]+\n\n!\[Office\]\(preview\.png\)/);
+  assert.match(RECIPE, /^# Herdr Office\n\n[^\n]+\n\n!\[Herdr Office\]\(preview\.png\)/);
   const heads = [...RECIPE.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
   assert.deepEqual(heads, ["What you see", "How it behaves", "Built from", "Watch out", "Done when"]);
   assert.doesNotMatch(RECIPE, /<!--/);
