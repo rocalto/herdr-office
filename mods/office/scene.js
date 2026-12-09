@@ -552,12 +552,25 @@ const SCREEN = {
   working: "#223745", blocked: "#b93830", done: "#236047", idle: "#29343b", off: "#23282f",
 };
 
-function monitor(draw, x, y, z, status, size = 1, scroll = 0) {
+// A desk's monitor: its stand and case, and the power light under the screen (desk piece).
+function monitor(draw, x, y, z, status, size = 1) {
   const w = 0.66 * size, h = 0.435 * size;
   const top = z + 0.166 * size;
   box(draw, x - 0.167 * size, y - 0.08, z, 0.334 * size, 0.21, 0.025, "#454b50");
   box(draw, x - 0.038, y + 0.014, z + 0.025, 0.076, 0.072, 0.175 * size, "#48535a");
   box(draw, x - w / 2, y - 0.017, top, w, 0.10, h, "#343c42");
+  if (draw.detail && draw.visible.includes(3)) {
+    const d = y + 0.086, u = w / 2 - 0.064, v = 0.015;
+    draw.face([[x + u, d, top + v], [x + u, d, top + v + 0.014], [x + u + 0.028, d, top + v + 0.014], [x + u + 0.028, d, top + v]],
+      status === "off" ? "#545757" : "#879382", false, AXES[3], [x, y + 0.083, top + h / 2], 0.005);
+  }
+}
+
+// What the monitor shows (seat piece): it changes with the worker's status and pose, so it is drawn
+// with them, after the desk whenever the screen faces the eye, and the desk itself stays put.
+function monitorScreen(draw, x, y, z, status, size = 1, scroll = 0) {
+  const w = 0.66 * size, h = 0.435 * size;
+  const top = z + 0.166 * size;
   const anchor = [x, y + 0.083, top + h / 2];
   const front = draw.visible.includes(3);
   const screen = (u, v, w, h, color, layer = 0) => {
@@ -586,28 +599,18 @@ function monitor(draw, x, y, z, status, size = 1, scroll = 0) {
     line(-0.108 * size, 0.194 * size, -0.034 * size, 0.139 * size, "#edffed", 0.018 * size);
     line(-0.034 * size, 0.139 * size, 0.114 * size, 0.269 * size, "#edffed", 0.018 * size);
   }
-  if (draw.detail) screen(w / 2 - 0.064, 0.015, 0.028, 0.014, status === "off" ? "#545757" : "#879382", 1);
 }
 
 function workstation(draw, d, i, seed) {
   const { x, y, a } = d;
   if (!draw.onScreen(x + 1, y + 0.91, 0.70, 1.9)) return;
   const status = a?.status ?? "off", wood = i % 4 === 1 ? "#b59776" : "#e3d8c7";
-  // A sleeper's screen has gone dark; a typist's code scrolls (pose.js).
-  const pose = a && !d.away ? d.pose : null, screen = pose?.act === "sleep" ? "off" : status, scroll = pose?.scroll ?? 0;
-  const seat = seatOf(d), sx = seat.x, sy = seat.y;
-  const blocked = a?.status === "blocked";
-  const facing = blocked ? [0.30, 0.954] : [0, -1];
   if (!draw.detail) {
     shadow(draw, x + 1, y + 0.70, 0.95, 0.70);
     for (const u of [x + 0.12, x + 1.78]) box(draw, u, y + 0.145, 0.019, 0.076, 0.55, 0.74, "#526063");
     box(draw, x + 0.07, y + 0.084, 0.746, 1.86, 0.767, 0.086, wood);
-    monitor(draw, x + 0.93, y + 0.30, 0.833, screen, 1, scroll);
+    monitor(draw, x + 0.93, y + 0.30, 0.833, status);
     if (!draw.distant) draw.face(plane(x + 0.644, y + 0.59, 0.57, 0.15, 0.843), "#797f7e");
-    box(draw, sx - 0.197, sy - 0.174, 0.42, 0.39, 0.36, 0.101, "#566667");
-    if (!draw.distant) box(draw, sx - 0.046, sy - 0.044, 0.05, 0.096, 0.091, 0.38, "#626b64");
-    box(draw, sx - 0.22, sy + (blocked ? -0.22 : 0.17), 0.51, 0.44, 0.065, blocked ? 0.24 : 0.465, "#566768");
-    if (a && !d.away) worker(draw, a, sx, sy, facing, true, 0, pose);
     return;
   }
   const look = deskLook(i, seed);
@@ -618,7 +621,7 @@ function workstation(draw, d, i, seed) {
   }
   box(draw, x + 0.105, y + 0.116, 0.69, 1.79, 0.719, 0.127, "#9a8a79");
   box(draw, x + 0.072, y + 0.090, 0.764, 1.856, 0.771, 0.068, wood);
-  monitor(draw, x + 0.946, y + 0.299, 0.833, screen, 1, scroll);
+  monitor(draw, x + 0.946, y + 0.299, 0.833, status);
   box(draw, x + 0.647, y + 0.584, 0.835, 0.57, 0.148, 0.030, "#687377");
   for (let row = 0; row < 3; row++) box(draw, x + 0.67, y + 0.604 + row * 0.034, 0.868, 0.52, 0.018, 0.008, "#959e9a");
   box(draw, x + 1.289, y + 0.600, 0.835, 0.096, 0.119, 0.038, "#5e6a6b");
@@ -650,13 +653,33 @@ function workstation(draw, d, i, seed) {
       pillar(draw, left, y + 0.568, 0.967, 0.061, 0.067, 0.004, "#665547");
       box(draw, left + 0.064, y + 0.547, 0.881, 0.054, 0.029, 0.055, "#a98468");
   }
+}
 
-  const arm = blocked ? -0.18 : 0.18;
-  shadow(draw, sx, sy, 0.42, 0.34);
-  pillar(draw, sx, sy, 0.045, 0.23, 0.26, 0.056, "#434e55", 6);
-  pillar(draw, sx, sy, 0.077, 0.048, 0.047, 0.44, "#60686a", 7);
-  box(draw, sx - 0.247, sy - 0.215, 0.435, 0.494, 0.427, 0.116, "#526363");
-  box(draw, sx - 0.233, sy + arm - 0.037, 0.51, 0.466, 0.09, blocked ? 0.24 : 0.515, "#586a6c");
+// A desk's seat: what its screen shows, the chair, and the worker in it unless they are out
+// (main.js gives it its own piece, ordered against the desk as a walker in that chair would be). A
+// typist, a waving hand or a sleeper's Zs redraw only this, never the desk.
+function seatPiece(draw, d) {
+  const { x, y, a } = d;
+  if (!draw.onScreen(x + 1, y + 0.91, 0.70, 1.9)) return;
+  // A sleeper's screen has gone dark; a typist's code scrolls (pose.js).
+  const pose = a && !d.away ? d.pose : null, status = a?.status ?? "off";
+  const screen = pose?.act === "sleep" ? "off" : status, scroll = pose?.scroll ?? 0;
+  const { x: sx, y: sy } = seatOf(d), blocked = status === "blocked";
+  const facing = blocked ? [0.30, 0.954] : [0, -1];
+  if (!draw.detail) {
+    monitorScreen(draw, x + 0.93, y + 0.30, 0.833, screen, 1, scroll);
+    box(draw, sx - 0.197, sy - 0.174, 0.42, 0.39, 0.36, 0.101, "#566667");
+    if (!draw.distant) box(draw, sx - 0.046, sy - 0.044, 0.05, 0.096, 0.091, 0.38, "#626b64");
+    box(draw, sx - 0.22, sy + (blocked ? -0.22 : 0.17), 0.51, 0.44, 0.065, blocked ? 0.24 : 0.465, "#566768");
+  } else {
+    monitorScreen(draw, x + 0.946, y + 0.299, 0.833, screen, 1, scroll);
+    const arm = blocked ? -0.18 : 0.18;
+    shadow(draw, sx, sy, 0.42, 0.34);
+    pillar(draw, sx, sy, 0.045, 0.23, 0.26, 0.056, "#434e55", 6);
+    pillar(draw, sx, sy, 0.077, 0.048, 0.047, 0.44, "#60686a", 7);
+    box(draw, sx - 0.247, sy - 0.215, 0.435, 0.494, 0.427, 0.116, "#526363");
+    box(draw, sx - 0.233, sy + arm - 0.037, 0.51, 0.466, 0.09, blocked ? 0.24 : 0.515, "#586a6c");
+  }
   if (a && !d.away) worker(draw, a, sx, sy, facing, true, 0, pose);
 }
 
@@ -1024,6 +1047,7 @@ export function drawScenePiece(scene, part) {
       }
       case "furniture": furniture(draw, plan, part.name); break;
       case "desk": workstation(draw, part.desk, part.index, seed); break;
+      case "seat": seatPiece(draw, part.desk); break;
       case "walker": walkerGeometry(draw, part.walker, calm); break;
       case "cat": if (cat) roomCat(draw, cat, calm); break;
     }

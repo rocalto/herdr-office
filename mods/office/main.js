@@ -1198,8 +1198,9 @@ export default class Office extends View {
     const scene = { camera, plan, zones: this.zones, cat, hour: date.getHours(), minute: date.getMinutes(),
       door: this.door > now, seed: this.seed, calm: this.calm, mood, dark, quota: this.snap().quota };
     const viewKey = JSON.stringify(camera);
-    // A piece of furniture, a desk, a walker or the cat also has a footprint for viewOrder: the floor
-    // the furniture covers, the desk's two cells with its chair, a body's reach round its feet.
+    // A piece of furniture, a desk, a seat, a walker or the cat also has a footprint for viewOrder: the
+    // floor the furniture covers, the desk's two cells with its chair, a body's reach round its feet (a
+    // seat's is its worker's, so it sorts against its desk as a walker in that chair does).
     const slot = (id, part, key, x, y, footprint) => ({ id, part, scene, key: `${viewKey}|${mood}|${dark}|${key}`,
       depth: x == null ? Infinity : project(camera, x, y, 0).depth, ...footprint });
     const parts = [slot("floor", { kind: "floor" }, JSON.stringify(scene.zones))];
@@ -1217,8 +1218,11 @@ export default class Office extends View {
         desk.pose = seatedPose({ status: a.status, sinceMs: s ? now - s.at : null, now, seed: seedOf(a.address), still });
         if (desk.pose.moving) this.posesMoving = true;
       }
-      const key = JSON.stringify([index, d.x, d.y, desk.away, a?.address, a?.status, a?.app, a?.program?.name, a?.focused, a?.name, a?.title, desk.pose?.key]);
-      parts.push(slot(`desk-${index}`, { kind: "desk", index, desk }, key, d.x + 1, d.y + 0.88, deskFootprint(d)));
+      // The desk changes only with its place and whether anyone works there (its power lights); the
+      // seat (screen, chair and worker) with everything else, a pose included.
+      parts.push(slot(`desk-${index}`, { kind: "desk", index, desk }, JSON.stringify([index, d.x, d.y, !!a]), d.x + 1, d.y + 0.88, deskFootprint(d)));
+      const seat = seatOf(d), key = JSON.stringify([d.x, d.y, desk.away, a?.address, a?.status, a?.app, a?.program?.name, desk.pose?.key]);
+      parts.push(slot(`seat-${index}`, { kind: "seat", index, desk }, key, seat.x, seat.y, bodyFootprint(seat.x, seat.y)));
     }
     for (const walker of walkers) {
       const key = [walker.x, walker.y, walker.facing, walker.step, walker.phase, walker.a.status].join("|");

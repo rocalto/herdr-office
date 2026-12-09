@@ -52,3 +52,22 @@ test("quotaCaption: an empty list, never null, when there is nothing to caption"
     camera, () => ({ x: 600, y: 300 }), () => false);
   assert.deepEqual(hidden, []);
 });
+
+// A seat (screen, chair and worker) is its own piece, so a worker typing or asleep redraws only that:
+// the desk's key holds still while the pose changes, and from the front the seat is drawn after it.
+test("sceneParts: every desk has a seat, drawn after it from the front; a pose changes only the seat's key", () => {
+  const plan = officePlan([3], 1), camera = fitPerspective(plan, 1200, 760, OVERVIEW);
+  const room = { look: { mood: "day", dark: true }, zones: [], door: 0, seed: 1, calm: false, trips: {}, since: {}, snap: () => ({ quota: null }) };
+  const desks = plan.desks.map((d, i) => ({ ...d, a: i === 0 ? { address: "w1", status: "working" } : null }));
+  const cat = { x: 1, y: plan.hLanes.at(-1), facing: "front", step: 0, moving: false };
+  const at = (now) => Office.prototype.sceneParts.call(room, camera, plan, desks, [], cat, new Date(2026, 11, 4, 10), now);
+  const ids = at(0).map((p) => p.id);
+  for (const i of plan.desks.keys()) {
+    assert.ok(ids.includes(`seat-${i}`), `seat-${i}`);
+    assert.ok(ids.indexOf(`desk-${i}`) < ids.indexOf(`seat-${i}`), `desk-${i} before seat-${i}`);
+  }
+  const keys = (parts, id) => parts.find((p) => p.id === id).key;
+  const frames = [0, 200, 400, 600, 800, 1000].map(at);
+  assert.equal(new Set(frames.map((f) => keys(f, "desk-0"))).size, 1, "the desk holds still");
+  assert.ok(new Set(frames.map((f) => keys(f, "seat-0"))).size > 1, "the typist's seat moves");
+});
