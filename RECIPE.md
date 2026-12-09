@@ -1,8 +1,8 @@
-# Office
+# Herdr Office
 
 Your coding agents as workers in an office, one carpet zone per Herdr space. A worker who needs you turns to you under a red badge, idle ones get up for the cooler or the coffee, and a click on a desk opens that agent's terminal in a panel beside the room. A card lists who is waiting longest; another shows each space's open pull requests and issues from GitHub. [Watch it move (10 s)](https://github.com/rocalto/herdr-office/blob/master/docs/office-loop.mp4).
 
-![Office](preview.png)
+![Herdr Office](preview.png)
 
 ![The office in 3D: a worker turns to you under a red badge, another walks to the cooler, and a click on a desk opens its terminal in the panel](https://raw.githubusercontent.com/rocalto/herdr-office/master/docs/office-loop.webp)
 
