@@ -1,9 +1,9 @@
 import { run, panes } from "herdr";
 import { IDS } from "./rules.js";
 
-// The right panel: the Agent view or the board, in one stack. The Agent view is the agent's whole tab
-// (its splits and shells, panel-tab); a sub-agent, which has no pane of its own, shows its terminal
-// alone (panel-terminal). Which one is the panel's business, never the person's.
+// The right panel: the Agent view, one stack of the agent's whole tab (its splits and shells, panel-tab)
+// or, for a sub-agent, which has no pane of its own, its terminal alone (panel-terminal). Which one is
+// the panel's business, never the person's. The board is the floor's dock (board.js), not a view here.
 
 function agentChild(address) {
   return address && !panes().some((p) => p.terminal === address) ? IDS.terminal : IDS.tab;
@@ -32,11 +32,6 @@ export function revealTab() {
 
 export function showAgentView(address) {
   run("layout.select", { stack: IDS.body, child: agentChild(address) });
-}
-
-export function openBoard() {
-  run("layout.show", { id: IDS.panel });
-  run("layout.select", { stack: IDS.body, child: IDS.board });
 }
 
 export function closePanel() {

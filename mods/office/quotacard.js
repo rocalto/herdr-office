@@ -31,20 +31,20 @@ function group(g) {
 
 // card: quotaCard(snapshot); width: the room's width; hint: the quota key ({ label, spoken }) or null;
 // focus: the Close button's handle (quotaFocus), or null. Tab reaches Close, and Return or Space presses it (#37).
-// It stands at the bottom left, clear of the back wall and its Whiteboard, above the view toolbar's row.
+// Docked flush at bottom left (12 px inset, matching the top-right dock), clear of the back wall and plaques.
 export function renderQuotaCard({ card, width, onClose, hint = null, focus = null }) {
   const w = Math.max(220, Math.min(QUOTA_CARD_W, width - 24));
   const button = div().id("quota-card-close").flex_none().px(8).py(2).rounded(6).cursor_pointer().bg(UI.paper)
-    .hover((e) => e.bg(UI.hover)).role("button")
+    .border(1).border_color(UI.edge).hover((e) => e.bg(UI.hover)).role("button")
     .accessibility_label(`Close model quota (Escape${hint ? ` or ${hint.spoken}` : ""})`)
     .when(!!focus, (e) => e.track_focus(focus))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .child(txt(hint ? `Close  ${hint.label}` : "Close", TYPE.small, UI.ink, 500));
   const close = pressable(button, (_e, cx) => { cx.stop_propagation(); onClose(cx); });
-  return col().id("quota-card").absolute().left(12).bottom(56).w(w).px(12).py(10).gap(5).rounded(10)
+  return col().id("quota-card").absolute().left(12).bottom(12).w(w).px(12).py(10).gap(6).rounded(10)
     .bg(UI.paper).border(1).border_color(UI.edge).role("dialog").accessibility_label("Model quota")
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .child(row().gap(8)
+    .child(row().gap(8).pb(2)
       .child(div().flex_1().child(txt("Model quota", TYPE.head, UI.ink, 600)))
       .child(close))
     .when(!!card.empty, (e) => e.child(txt(card.empty, TYPE.body, UI.soft)))

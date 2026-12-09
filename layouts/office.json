@@ -26,8 +26,7 @@
       { "id": "office-panel-body", "type": "stack", "active": "panel-terminal", "children": [
         { "id": "panel-terminal", "type": "block", "content": { "agent": "focused" } },
         { "id": "panel-tab", "type": "block", "content": { "tab": "active", "pane": { "gap": 6, "radius": 0, "background": "background",
-          "border": { "width": 2, "color": "input" }, "focus": { "width": 2, "color": "accent" } } } },
-        { "id": "panel-board", "type": "block", "content": { "mod": "office", "props": { "role": "board" } } }
+          "border": { "width": 2, "color": "input" }, "focus": { "width": 2, "color": "accent" } } } }
       ] }
     ] }
   ]
