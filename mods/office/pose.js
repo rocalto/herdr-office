@@ -15,6 +15,10 @@
 
 // How often a moving pose is looked at: five frames a second, enough to read as typing or a wave.
 export const POSE_MS = 200;
+// Poses move only with the camera zoomed in this far (camera.js: the overview is 1, a zone 1.3 to
+// 2.2, a desk 2.6). Further out, everyone holds their status's resting pose, and the room repaints
+// only for walkers.
+export const POSE_ZOOM = 1.3;
 // Idle this long and a worker nods off; done, twice as long. Each worker adds up to two minutes of
 // their own, so a quiet room does not fall asleep all at once.
 export const DOZE_MS = 5 * 60_000;

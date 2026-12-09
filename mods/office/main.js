@@ -4,7 +4,7 @@ import { agents, spaces, props, run, exec, setAgentOrder, knownAgents, layout, f
   checking, window as appWindow, readTextFile, appHome, home, layoutOptions, settings, pickFolder, openOverlay, closeOverlay } from "herdr";
 import { UI, TYPE, ART, txt, ZONES, CATS } from "./art.js";
 import { oneOf, carpetColours, seedOf } from "./seeded.js";
-import { seatedPose, asleep, POSE_MS } from "./pose.js";
+import { seatedPose, asleep, POSE_MS, POSE_ZOOM } from "./pose.js";
 import { waypoint, spotTaken, othersAhead, stepAlong, stepTrip, chooseOuting, catPauseMs, PATIENCE } from "./walk.js";
 import { appearanceWatcher } from "./look.js";
 import { placePlaques, plaqueItem, plaqueWidth, needWords, newSpaceItem, PLAQUE_H } from "./plaques.js";
@@ -1207,9 +1207,10 @@ export default class Office extends View {
     if (camera.view[0] > 0.001) parts.push(slot("wall-x", { kind: "wall", axis: "x" }, `${scene.door}:${scene.hour}:${scene.minute}`));
     if (camera.view[1] > 0.001) parts.push(slot("wall-y", { kind: "wall", axis: "y" }, quotaKey(scene.quota)));
     for (const { name, x, y, footprint } of sceneFurniture(plan)) parts.push(slot(`furniture-${name}`, { kind: "furniture", name }, "", x, y, footprint));
-    // What each seated worker is doing this frame (pose.js): held still under reduced motion and
-    // when the room is too far off to see hands. posesMoving: whether any of them wants frames.
-    const still = !!this.calm || isDistant(camera);
+    // What each seated worker is doing this frame (pose.js): held still under reduced motion, and
+    // unless the camera is zoomed in to a zone or a desk (POSE_ZOOM) and near enough to see hands.
+    // posesMoving: whether any of them wants frames.
+    const still = !!this.calm || (this.view?.current?.zoom ?? 1) < POSE_ZOOM || isDistant(camera);
     this.posesMoving = false;
     for (const [index, d] of desks.entries()) {
       const a = d.a, desk = { ...d, away: !!this.trips[a?.address] };
