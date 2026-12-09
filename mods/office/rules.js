@@ -3,7 +3,7 @@
 import { ageWords } from "./lastgood.js";
 import { joinArgs, splitArgs } from "./cmdline.js";
 
-export const IDS = { root: "office-root", panel: "office-panel", body: "office-panel-body", terminal: "panel-terminal", tab: "panel-tab", board: "panel-board" };
+export const IDS = { root: "office-root", panel: "office-panel", body: "office-panel-body", terminal: "panel-terminal", tab: "panel-tab" };
 
 export function findNode(tree, id) {
   if (tree?.id === id) return tree;
@@ -18,7 +18,7 @@ export function findNode(tree, id) {
 export function panelState(tree) {
   const panel = findNode(tree, IDS.panel);
   const active = findNode(tree, IDS.body)?.active;
-  return { open: !!panel && panel.hidden !== true, view: active === IDS.board ? "board" : active === IDS.tab ? "tab" : "terminal" };
+  return { open: !!panel && panel.hidden !== true, view: active === IDS.tab ? "tab" : "terminal" };
 }
 
 // How long an empty-desk start may take to show its agent and still open the panel on it.
@@ -78,11 +78,10 @@ export function shellMoved({ prevTerminal, terminal, shell }) {
 // The tab block works the same way: its focused pane gets the keyboard (focusTab) unless revealed.
 export function panelEdges(prev, cur, { revealed = false } = {}) {
   const on = (s, view) => s.open && s.view === view;
-  if (prev === undefined) return { focusAgent: false, focusTab: false, focusRoom: !cur.open, boardOpened: false };
-  const boardOpened = on(cur, "board") && !on(prev, "board");
+  if (prev === undefined) return { focusAgent: false, focusTab: false, focusRoom: !cur.open };
   return { focusAgent: on(cur, "terminal") && !on(prev, "terminal") && !revealed,
     focusTab: on(cur, "tab") && !on(prev, "tab") && !revealed,
-    focusRoom: boardOpened || (prev.open && !cur.open), boardOpened };
+    focusRoom: prev.open && !cur.open };
 }
 
 // How long a reveal stays marked while waiting for the layout to show its view.
@@ -710,11 +709,15 @@ export function agentContext({ office, board, places, address }) {
   return { space: i == null ? "Other" : office.spaces[i].name, name: p.name, status: p.status, branch: p.branch ?? null };
 }
 
-// Everything the board panel lists that opens, in its order, with the row ids it draws them under:
+// The needs-you rows in the order the dock lists them: the triage (agents most urgent first, then
+// the PRs), else the wait order.
+export const needsRows = (model) => model.triage ?? model.needsYou;
+
+// Everything the dock lists that opens, in its order, with the row ids it draws them under:
 // the arrow keys walk this list. An agent opens the panel on it; the rest open a GitHub URL.
 export function boardTargets(model) {
   const out = [], add = (id, item) => out.push({ id, address: item.kind === "agent" ? item.address : null, url: item.kind === "agent" ? null : item.url });
-  model.needsYou.forEach((item, i) => add(`needs-${i}`, item));
+  needsRows(model).forEach((item, i) => add(`needs-${i}`, item));
   model.spaces.forEach((p, pi) => {
     p.inflight.forEach((item, i) => add(`pr-${pi}-${i}`, item));
     if (p.inflightMore > 0) out.push({ id: `pr-more-${pi}`, address: null, url: p.moreUrl });
