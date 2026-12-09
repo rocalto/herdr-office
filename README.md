@@ -14,6 +14,12 @@ A layout and mod for [Herdr](https://herdr.dev) that turns your coding agents in
 - **Your spaces, live from GitHub.** The card top right shows each space's open pull requests and issues, and what needs your attention.
 - **A desk is a door.** Click a worker to open their terminal beside the room. Click an empty desk to start a new agent in that space's folder.
 - **A panel on the right** shows the focused agent with its whole tab, splits and shells included, or the full board.
+- **Model quota on the wall.** The Whiteboard on the back wall shows how much of each model group's quota is left. Click it, or press cmd-shift-m, for the Quota Card: every group's Weekly and Five-Hour bars, and when each refreshes.
+
+<p>
+  <img src="docs/office-panel.webp" width="49%" alt="The panel open on the right beside the room: the asking worker's terminal, a made-up agent session waiting on a yes or no to run its tests">
+  <img src="docs/office-quota.webp" width="49%" alt="The Quota Card open over the room's bottom left corner: Large, Medium and Small model groups, each with Weekly and Five-Hour bars and when they refresh">
+</p>
 
 ## Install
 
@@ -136,15 +142,16 @@ Use `herdr-app`, the Herdr app's own binary. A bare `herdr` or `Herdr` can resol
 
 The mod's code and art live in `mods/office/`. The room projects the geometry in `scene.js` through `camera.js` and draws it with Herdr's native GPUI paths; there are no images but the panel's close icon. `iso.js` plans the floor (zones, desks, walkways, what hangs on the walls) and the draw order, and `world.js` plans the building round the office (its other rooms, the atrium, the façades and skyline) and how far each piece fades into the haze. `DESIGN.md` describes the visual system: palette, type, the HUD and the rules the room follows.
 
-### The loop
+### The loop and the stills
 
-`docs/office-loop.webp`, `.mp4` and `.png` come from the demo, recorded in a throwaway Herdr home so none of your terminals show:
+`docs/office-loop.webp`, `.mp4` and `.png` come from the demo, recorded in a throwaway Herdr home so none of your terminals show, and so do `docs/office-panel.webp` and `docs/office-quota.webp`:
 
 ```sh
-scripts/capture-loop.sh
+scripts/capture-loop.sh          # the loop
+scripts/capture-loop.sh stills   # the panel and the Quota Card
 ```
 
-It opens a second Herdr window in front, so leave it there for the 20 seconds or so it records: macOS stops drawing a covered window. The script drives the demo with the mod's `demo-*` commands (no pointer automation), draws the cursor in afterwards, and closes the space and the window when it's done. It needs `ffmpeg` and `img2webp` (`brew install ffmpeg webp`). If the room's layout changes, set `CLICK_X` and `CLICK_Y` to where the asking worker now sits.
+It opens a second Herdr window in front, so leave it there for the 20 seconds or so it records: macOS stops drawing a covered window. The script drives the demo with the mod's `demo-*` commands (no pointer automation), draws the cursor in afterwards, and closes the space and the window when it's done. It needs `ffmpeg`, `img2webp` and `cwebp` (`brew install ffmpeg webp`). `ZOOM_STEPS` sets how far past Fit the camera starts (one step by default). If the room's layout changes, set `CLICK_X` and `CLICK_Y` to where the asking worker now sits.
 
 ## Licence
 
