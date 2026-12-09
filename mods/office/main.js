@@ -1,5 +1,5 @@
 import { View, div, svg } from "gpui-kit";
-import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { agents, spaces, props, run, exec, setAgentOrder, knownAgents, layout, focused, nextCommand, panes, terminals, shared, setShared,
   checking, window as appWindow, readTextFile, appHome, home, layoutOptions, settings, pickFolder, openOverlay, closeOverlay } from "herdr";
 import { UI, TYPE, ART, txt, ZONES, CATS } from "./art.js";
@@ -11,14 +11,14 @@ import { fitOffice, seatOf, aisleOf, route, facingOf, viewOrder, BODY_REACH, pla
 import { OVERVIEW, eyeOf, fitPerspective, magnify, orbit, pan, project, anchorFocus, deskFocus, zoneOverview, seatAim, zoneAim, moveTo, nudge, grab, aimAt, advance, destination, resting } from "./camera.js";
 import { drawScenePiece, sceneFurniture, quotaKey, boardCaptionPoint, whiteboardHitBox } from "./scene.js";
 import { FRAME_MS, frameClock, sceneBusy } from "./frames.js";
-import { panelState, panelEdges, revealStep, shellFollowAction, shellMoved, isShellPane, overlaysFromStatus, revealFocusAction, repoLookupDue, jumpAction, focusLossAction, DESK_START_MS, KEYS, boardTargets, moveSelection, parseOffice, officeLook, cwdKey, placeAgents, boardModel, spaceZones, zoneFolder, officeSpaces, topicSearches, agentContext, wallRows, updatedLabel, fetchDue, wallSummary, formatAge, folderName, withKey, OFFICE_ACTIONS, isGithubUrl, demoTurn, toggleAsk, needsYouOrder, noteActivity, detectStalledAgents, workerTag, stateAge } from "./rules.js";
-import { openOnAgent, revealAgent, revealTab, openBoard, showAgentView, closePanel, togglePanel } from "./panel.js";
+import { panelState, panelEdges, revealStep, shellFollowAction, shellMoved, isShellPane, overlaysFromStatus, revealFocusAction, repoLookupDue, jumpAction, focusLossAction, DESK_START_MS, KEYS, boardTargets, needsRows, moveSelection, parseOffice, officeLook, cwdKey, placeAgents, boardModel, spaceZones, zoneFolder, officeSpaces, topicSearches, agentContext, wallRows, updatedLabel, fetchDue, formatAge, firstLine, folderName, withKey, OFFICE_ACTIONS, isGithubUrl, demoTurn, toggleAsk, noteActivity, detectStalledAgents, workerTag, stateAge } from "./rules.js";
+import { openOnAgent, revealAgent, revealTab, closePanel, togglePanel } from "./panel.js";
 import { fetchBoard, fetchTopics, remoteOf, openGithub } from "./github.js";
 import { syncStatus, syncBlocked } from "./sync.js";
 import { SettingsPanel, SETTINGS_OVERLAY, readOffice } from "./settings.js";
 import { hints } from "./hints.js";
-import { WallBoard, floorHud, renderBoardPanel, renderHeaderBoard, boardShown, boardFilter, setBoardFilter } from "./board.js";
-import { filterKey, urgentIds, nextUrgent } from "./filters.js";
+import { WallBoard, boardShown, boardFilter, setBoardFilter } from "./board.js";
+import { filterKey, urgentIds, nextUrgent, filterCounts } from "./filters.js";
 import { DEMO_OFFICE, DEMO_BOARD, DEMO_SPACES, DEMO_PANES, DEMO_REPO_OF, DEMO, DEMO_PLACES, DEMO_USAGE } from "./demo.js";
 import { wallBars, usageAt, settleUsage, usageView, usageDue, readUsage, usageSourceKey, quotaCard } from "./usage.js";
 import { renderQuotaCard, whiteboardButton, closesCard, quotaFocus } from "./quotacard.js";
@@ -93,20 +93,9 @@ export default class Office extends View {
       if (this.boardView) { this.syncBoard(); this.refresh("timer", cx); }
       cx.notify();
     });
-    // The header's and the board's "N min ago" ticks over even when no live data changes.
-    if (props()?.role === "panel-header" || props()?.role === "board") cx.timer.every(60000, (cx) => cx.notify());
-    // The board copy keeps the keyboard's row in view: after the selection moves, it asks its list to
-    // reveal that row (the index the last render found), never from render itself.
-    if (props()?.role === "board") {
-      this.boardScroll = ScrollHandle.new();
-      this.boardOut = { index: null };
-      this.revealedSel = null;
-      cx.timer.every(100, () => {
-        const sel = shared(KEYS.boardSel) ?? null;
-        if (sel !== this.revealedSel && this.boardOut.index != null) { this.revealedSel = sel; this.boardScroll.scroll_to_item(this.boardOut.index); }
-      });
-    }
-    // Role copies (Bar, header, board) take no keyboard: no focus handle, no commands.
+    // The header's "N min ago" ticks over even when no live data changes.
+    if (props()?.role === "panel-header") cx.timer.every(60000, (cx) => cx.notify());
+    // Role copies (Bar, header) take no keyboard: no focus handle, no commands.
     if (props()?.role) return;
     this.focusHandle = cx.focus_handle();
     this.quotaKeys = quotaFocus(this.focusHandle, () => cx.focus_handle()); // Tab stops on the Whiteboard and the card's Close
@@ -128,8 +117,10 @@ export default class Office extends View {
           if (panelState(layout()).open) this.focusHandle.focus();
           togglePanel();
         }
-        else if (c === "board") openBoard();
+        else if (c === "board") this.boardKeys(cx);
         else if (c === "refresh") this.refresh("manual", cx);
+        else if (c === "zoom-in") this.zoomCamera(1.2, cx);
+        else if (c === "zoom-out") this.zoomCamera(1 / 1.2, cx);
         else if (c === "fit") this.resetCamera(cx);
         else if (c === "focus-desk") this.focusCamera(cx);
         else if (c === "orbit-left" || c === "orbit-right") {
@@ -362,13 +353,35 @@ export default class Office extends View {
 
   boardProps() {
     const now = Date.now();
-    const { demo, office, board, list, model } = this.liveBoard();
+    const { demo, office, board, list, places, model } = this.liveBoard();
     const st = syncStatus(board, demo ? board.at + 3 * 60000 : now), label = st.detail ? `${st.label}: ${st.detail}` : st.label;
+    const syncAlert = st.alert ? { title: board?.ok ? "partly updated" : st.label, detail: firstLine(st.detail) } : null;
     const rows = wallRows(model.rows, 10).map((x) => ({ name: x.name, short: x.short, other: x.other, dim: x.dim,
       needs: x.needs, inflight: x.inflight, backlog: x.backlog, dots: x.dots.map((d) => ({ status: d.status })) }));
-    return { sign: office.name || office.sign, count: list.length, rows, label, error: office.error, compact: this.size.width < NARROW,
-      summary: wallSummary(model.totals), colors: office.colors, width: this.size.width, demo, calm: !!this.calm, dark: this.look.dark };
+    const fleet = { working: 0, blocked: 0, done: 0, idle: 0 };
+    for (const a of list) if (a.status in fleet) fleet[a.status]++;
+    const item = (x) => ({
+      kind: x.kind, address: x.address ?? null, repo: x.repo ?? null, number: x.number ?? null,
+      title: x.title ?? "", url: x.url ?? null, reason: x.reason ?? null,
+      space: x.kind === "agent" ? (agentContext({ office, board, places, address: x.address })?.space ?? "") : null,
+      age: x.kind === "agent" ? stateAge(now - (this.since[x.address]?.at ?? x.ts ?? now)) : (x.ts != null && !Number.isNaN(x.ts) ? formatAge(now - x.ts) : null),
+    });
+    // What the dock's tab shows, under boardTargets' row ids: needs-i, and pr-/issue-/bot- by space index.
+    const shown = boardShown(model);
+    const needs = needsRows(shown).map(item);
+    const spaces = shown.spaces.map((s, pi) => ({
+      pi, name: s.name, needs: s.needs, inflightCount: s.inflightCount, issueCount: s.issueCount,
+      notFound: s.notFound, inflight: s.inflight.map(item), inflightMore: s.inflightMore, moreUrl: s.moreUrl,
+      issues: s.issues.map(item), issuesMore: s.issuesMore, issuesMoreUrl: s.issuesMoreUrl,
+      bots: s.bots.map(item), botsMore: s.botsMore,
+    }));
+    return { sign: office.name || office.sign, count: list.length, fleet, rows, needs, spaces, filter: boardFilter(),
+      counts: filterCounts(model), selected: shared(KEYS.boardSel) ?? null, keys: !!this.dockKeys,
+      syncAlert, refreshHint: hints().refresh, boardHint: hints().board, hudExpand: this.hudExpand ?? 0,
+      label, error: office.error, compact: this.size.width < NARROW,
+      colors: office.colors, width: this.size.width, height: this.size.height, demo, calm: !!this.calm, dark: this.look.dark };
   }
+
 
   // Props change only with the data, the agents per space, the size or the minute (in the label).
   syncBoard() {
@@ -413,7 +426,26 @@ export default class Office extends View {
     if (edge.focusAgent && cur) run("agent.focus", { terminal: cur });
     if (edge.focusTab) { const pane = this.tabPane(); if (pane) run("pane.focus", { pane }); }
     if (edge.focusRoom) this.focusHandle.focus();
-    if (edge.boardOpened) this.refresh("board", cx);
+    // The dock keeps the keys only while the room does.
+    if (this.dockKeys && !hasKeys) this.leaveBoardKeys();
+  }
+
+  // The board key: expand the dock and hand it the keyboard, on its first row unless one is chosen.
+  boardKeys(cx) {
+    this.hudExpand = (this.hudExpand ?? 0) + 1;
+    this.dockKeys = true;
+    this.focusHandle.focus();
+    this.snap(true);
+    const targets = boardTargets(boardShown(this.liveBoard().model)), cur = shared(KEYS.boardSel) ?? null;
+    if (!targets.some((t) => t.id === cur)) setShared(KEYS.boardSel, targets[0]?.id ?? null);
+    this.syncBoard();
+    this.refresh("board", cx);
+  }
+
+  leaveBoardKeys() {
+    this.dockKeys = false;
+    setShared(KEYS.boardSel, null);
+    this.syncBoard();
   }
 
   // After a keyboard-loss reveal, ask Herdr what is open over the window. Nothing: it was a jump to
@@ -509,21 +541,23 @@ export default class Office extends View {
     return changed;
   }
 
-  // Keys while the room holds the keyboard. With the Board view showing (where the keyboard goes when
-  // it opens), up/down (or k/j) walk its rows, Return opens one, r refreshes and Escape closes the panel;
-  // 1 2 3 (or [ ]) pick the All / Needs you / PRs tab, n (shift-n back) jumps to the next urgent row.
+  // Keys while the room holds the keyboard. 1 2 3 (or [ ]) pick the dock's All / Needs you / PRs tab
+  // and r refreshes. With the dock holding the keys (the board key), up/down (or k/j) walk its rows,
+  // n (shift-n back) jumps to the next urgent row, Return opens one and Escape hands the keys back to
+  // the room; otherwise the keys steer the camera.
   onKey(e, cx) {
-    const st = panelState(layout());
     if (e.modifiers?.platform || e.modifiers?.control || e.modifiers?.alt) return;
     // The quota card, while open, takes Escape before the panel does.
     if (shared(KEYS.quotaCard) && closesCard(e)) { this.toggleQuotaCard(false); cx.notify(); cx.stop_propagation(); return; }
-    if (!st.open || st.view !== "board") { this.onCameraKey(e, cx); return; }
+    const filter = filterKey(e.key, boardFilter());
+    if (filter) { setBoardFilter(filter); this.syncBoard(); cx.stop_propagation(); return; }
+    if (e.key === "r") { this.refresh("manual", cx); cx.stop_propagation(); return; }
+    if (!this.dockKeys) { this.onCameraKey(e, cx); return; }
     this.snap(true);
     const shown = boardShown(this.liveBoard().model), targets = boardTargets(shown), cur = shared(KEYS.boardSel) ?? null;
-    const step = { up: -1, k: -1, down: 1, j: 1 }[e.key], filter = filterKey(e.key, boardFilter());
+    const step = { up: -1, k: -1, down: 1, j: 1 }[e.key];
     const key = String(e.key ?? "").toLowerCase(), back = !!e.modifiers?.shift || e.key === "N";
     if (step) setShared(KEYS.boardSel, moveSelection(targets.map((t) => t.id), cur, step));
-    else if (filter) setBoardFilter(filter);
     else if (key === "n") setShared(KEYS.boardSel, nextUrgent(targets.map((t) => t.id), urgentIds(shown), cur, back ? -1 : 1));
     else if (e.key === "home" || e.key === "end") setShared(KEYS.boardSel, targets.at(e.key === "home" ? 0 : -1)?.id ?? null);
     else if (e.key === "enter") {
@@ -532,9 +566,9 @@ export default class Office extends View {
       else if (t?.url) openGithub(t.url);
       else return;
     }
-    else if (e.key === "r") this.refresh("manual", cx);
-    else if (e.key === "escape") closePanel();
+    else if (e.key === "escape") this.leaveBoardKeys();
     else { this.onCameraKey(e, cx); return; }
+    this.syncBoard();
     cx.stop_propagation();
   }
 
@@ -788,64 +822,23 @@ export default class Office extends View {
       .child(div().flex_none().w(focus ? 2 : 1.5).h(leader).bg(blocked ? UI.alert : focus ? UI.roomInk : UI.leader));
   }
 
-  // The HUD card that leads: every agent waiting on you, the most urgent first (rules.js needsYouOrder:
-  // the wait, plus credit when its space has stuck or ready pull requests).
-  queueCard(list, now) {
-    const hud = floorHud(this.size.width, this.size.width < NARROW);
-    const blocked = list.filter((a) => a.status === "blocked"), byAddress = new Map(blocked.map((a) => [a.address, a]));
-    const { office, board, places, model } = blocked.length ? this.liveBoard() : {};
-    const waiting = needsYouOrder({ waiting: blocked.map((a) => ({ address: a.address, at: this.since[a.address]?.at ?? now })), model, now })
-      .map((w) => ({ a: byAddress.get(w.address), at: w.at }));
-    const spaceLabel = (a) => agentContext({ office, board, places, address: a.address })?.space ?? "";
-    const row = ({ a, at: t }) => h_flex().id(`queue-${a.address}`).w_full().px(10).py(5).gap(8).items_center().rounded(6).cursor_pointer()
-      .hover((e) => e.bg(UI.chromeHover)).role("button").accessibility_label(`${spaceLabel(a)} / ${a.name}: needs you. Open it`)
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => !this.demo && openOnAgent(a.address))
-      .child(div().flex_none().size(8).rounded(4).bg(UI.queueAlert))
-      .child(div().flex_1().min_w(0).child(txt(`${spaceLabel(a)} / ${a.name}`, TYPE.body, UI.chromeInk, 500).truncate()))
-      .child(div().flex_none().child(txt(stateAge(now - t), TYPE.small, UI.chromeText)));
-    if (!waiting.length) return h_flex().id("needs-you").absolute().left(hud.left).top(hud.top).w(hud.queueWidth).px(10).py(8).gap(8).items_center().rounded(10)
-      .bg(UI.queue).border(1).border_color(UI.queueEdge).child(div().size(8).rounded(4).bg(UI.workingOnChrome))
-      .child(txt("Needs you", TYPE.small, UI.chromeText, 600)).child(div().flex_1())
-      .when(hud.queueWidth >= 168, (e) => e.child(txt("nobody waiting", TYPE.small, UI.chromeQuiet)));
-    const head = h_flex().px(10).pt(8).pb(4).items_center()
-      .child(txt("Needs you", TYPE.small, UI.queueHead, 600)).child(div().flex_1())
-      .child(txt(`${waiting.length} waiting`, TYPE.small, UI.chromeText));
-    const card = v_flex().id("needs-you").absolute().left(hud.left).top(hud.top).w(hud.queueWidth).pb(6).rounded(10).bg(UI.queue)
-      .border(1).border_color(UI.queueAlert).child(head);
-    return card.children(waiting.slice(0, 4).map(row))
-      .when(waiting.length > 4, (e) => e.child(div().px(10).child(txt(`+${waiting.length - 4} more on the board`, TYPE.small, UI.chromeText))));
-  }
-
-  // Above the panel: Agent / Board as one segmented control, what the view shows, close.
+  // Above the panel: the focused agent (space / tab, status) and close. The Board lives in the floor overlay.
   panelHeader() {
     const { view } = panelState(layout());
-    const seg = (name, on, act, key) => h_flex().id(`panel-tab-${name}`).h(22).px(10).items_center().rounded(5).cursor_pointer()
-      .when(on, (e) => e.bg(UI.paper).border(1).border_color(UI.edge)).when(!on, (e) => e.border(1).border_color("#00000000").hover((e) => e.bg(UI.segHover)))
-      .role("tab").aria_selected(on).accessibility_label(withKey(`${name} view`, key))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(act)
-      .child(txt(name, TYPE.small, on ? UI.ink : UI.soft, on ? 600 : 500));
-    // The Agent view names the focused agent when it is what shows (its tab, or a sub-agent's
-    // terminal); a shell's tab with no agent focused names the space and tab.
-    let info = div().flex_1();
-    if (view !== "board") {
-      const { list, office, board, places } = this.zonesNow(), sp = this.snap().spaces.find((x) => x.active), t = sp?.tabs.find((x) => x.active);
-      // The demo names its own focused agent, never a real space or tab.
-      const a = list.find((x) => x.address === this.focusedAgent() && (this.demo || view === "terminal" || x.tab === t?.id));
-      const ctx = a && agentContext({ office, board, places, address: a.address });
-      const chip = a?.status === "blocked" ? div().flex_none().px(8).py(1).rounded(10).bg(UI.alert).child(txt("Needs you", TYPE.small, UI.cream, 600))
-        : a && div().flex_none().child(txt(STATUS_WORD[a.status] ?? a.status, TYPE.small, UI.soft));
-      const where = a ? ctx?.space ?? a.space_name ?? "" : sp?.name ?? "", what = a ? a.name : t?.name ?? "";
-      info = !a && !t ? div().flex_1().child(txt("No agent", TYPE.small, UI.soft)) : h_flex().flex_1().min_w(0).gap(8).items_center()
-        .child(h_flex().min_w(0).items_center()
-          .child(div().flex_none().child(txt(`${where} / `, TYPE.small, UI.soft)))
-          .child(div().min_w(0).child(txt(what, TYPE.small, UI.ink, 600).truncate())))
-        .when(!!chip, (e) => e.child(chip));
-    }
-    return h_flex().size_full().h(30).px(8).gap(10).items_center().bg(UI.panel).border_b(1).border_color(UI.edge)
-      .child(h_flex().flex_none().p(2).gap(2).items_center().rounded(7).bg(UI.hover).role("tab_list").accessibility_label("Panel views")
-        .child(seg("Agent", view !== "board", () => showAgentView(focused()?.agent ?? null), hints().agent))
-        .child(seg("Board", view === "board", () => openBoard(), hints().board)))
-      .child(view === "board" ? renderHeaderBoard(this.demo ? DEMO_BOARD : shared(KEYS.board), Date.now(), this.office.colors, hints().refresh) : info)
+    const { list, office, board, places } = this.zonesNow(), sp = this.snap().spaces.find((x) => x.active), t = sp?.tabs.find((x) => x.active);
+    // The demo names its own focused agent, never a real space or tab.
+    const a = list.find((x) => x.address === this.focusedAgent() && (this.demo || view === "terminal" || x.tab === t?.id));
+    const ctx = a && agentContext({ office, board, places, address: a.address });
+    const chip = a?.status === "blocked" ? div().flex_none().px(8).py(1).rounded(10).bg(UI.alert).child(txt("Needs you", TYPE.small, UI.cream, 600))
+      : a && div().flex_none().child(txt(STATUS_WORD[a.status] ?? a.status, TYPE.small, UI.soft));
+    const where = a ? ctx?.space ?? a.space_name ?? "" : sp?.name ?? "", what = a ? a.name : t?.name ?? "";
+    const info = !a && !t ? div().flex_1().child(txt("No agent", TYPE.small, UI.soft)) : h_flex().flex_1().min_w(0).gap(8).items_center()
+      .child(h_flex().min_w(0).items_center()
+        .when(!!where, (e) => e.child(div().flex_none().child(txt(`${where} / `, TYPE.small, UI.soft))))
+        .child(div().min_w(0).child(txt(what, TYPE.small, UI.ink, 600).truncate())))
+      .when(!!chip, (e) => e.child(chip));
+    return h_flex().size_full().h(30).px(10).gap(10).items_center().bg(UI.panel).border_b(1).border_color(UI.edge)
+      .child(info)
       .child(h_flex().id("panel-close").flex_none().w(24).h(24).items_center().justify_center().rounded(5).cursor_pointer()
         .hover((e) => e.bg(UI.hover)).role("button").accessibility_label(withKey("Close the panel", hints().panel))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -881,13 +874,15 @@ export default class Office extends View {
     return agentContext({ office, board, places, address })?.space ?? "";
   }
 
-  // A Bar button like the panel one: a word and its key (this platform's hint, if a key runs it), acting on the click.
-  railButton(id, label, hint, a11y, act) {
-    return h_flex().id(id).flex_none().h_full().px(8).gap(6).items_center().cursor_pointer().hover((e) => e.bg(UI.chromeHover))
-      .role("button").accessibility_label(withKey(a11y, hint))
+  // A Bar button: crisp label, shortcut in tooltip and accessibility label so the bar stays uncluttered.
+  railButton(id, label, hint, a11y, act, active = false) {
+    const spoken = withKey(a11y, hint), tip = hint ? `${a11y} (${hint.label})` : a11y;
+    return h_flex().id(id).flex_none().h(20).px(7).items_center().rounded(5).cursor_pointer()
+      .bg(active ? UI.toggleOn : "#00000000").hover((e) => e.bg(active ? UI.toggleOnHover : UI.chromeHover))
+      .role("button").accessibility_label(spoken).tooltip(tip)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => act(cx))
-      .child(txt(label, TYPE.small, UI.chromeInk, 500)).when(!!hint, (e) => e.child(txt(hint.label, TYPE.small, UI.chromeQuiet)));
+      .child(txt(label, TYPE.small, active ? UI.toggleInk : UI.chromeInk, 500));
   }
 
   // How camera moves run: pinned to the current floor plan, and snapping under reduced motion.
@@ -999,18 +994,37 @@ export default class Office extends View {
       });
   }
 
-  sceneToolbar() {
-    const button = (id, label, description, active, action) => h_flex().id(`scene-${id}`).h(28).px(9).min_w(28).justify_center().items_center().rounded(5)
+  // The camera controls live in the Bottom Bar by default; they float over the floor only when the
+  // user hides the Bottom Bar (Settings > Look > Bottom bar: Hide), so the floor never stacks two
+  // toolbars on top of each other.
+  floatingViewToolbar() {
+    if (layoutOptions()?.rail !== "hide") return [];
+    const button = (id, label, description, active, action) => h_flex().id(`scene-${id}`).h(24).px(8).min_w(24).justify_center().items_center().rounded(5)
       .bg(active ? UI.toggleOn : "#00000000").hover((e) => e.bg(active ? UI.toggleOnHover : UI.chromeHover)).cursor_pointer()
       .role("button").accessibility_label(description).tooltip(description)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => action(cx))
       .child(txt(label, TYPE.small, active ? UI.toggleInk : UI.chromeInk, 600));
-    return h_flex().absolute().left(0).bottom(12).w_full().justify_center()
-      .child(h_flex().gap(2).p(3).items_center().rounded(8).bg(UI.queue).border(1).border_color(UI.queueEdge)
-        .child(button("minus", "−", "Zoom out (minus)", false, (cx) => this.zoomCamera(1 / 1.2, cx)))
-        .child(button("plus", "+", "Zoom in (plus)", false, (cx) => this.zoomCamera(1.2, cx)))
-        .child(button("fit", "Fit", "Fit the office (0)", false, (cx) => this.resetCamera(cx)))
-        .child(button("desk", "Focus desk", "Focus the active agent's desk (F)", !!this.cameraTarget?.address, (cx) => this.focusCamera(cx))));
+    return [h_flex().absolute().right(12).bottom(12).gap(2).p(3).items_center().rounded(8).bg(UI.queue).border(1).border_color(UI.queueEdge)
+      .child(button("minus", "−", "Zoom out (minus)", false, (cx) => this.zoomCamera(1 / 1.2, cx)))
+      .child(button("plus", "+", "Zoom in (plus)", false, (cx) => this.zoomCamera(1.2, cx)))
+      .child(button("fit", "Fit", "Fit the office (0)", false, (cx) => this.resetCamera(cx)))
+      .child(button("desk", "Focus desk", "Focus the active agent's desk (F)", !!this.cameraTarget?.address, (cx) => this.focusCamera(cx)))];
+  }
+
+  // The Bar's camera controls. The Bar is its own copy of the mod, so each runs an office command the
+  // room copy answers.
+  railViewControls() {
+    const cam = (id, label, description, cmd) => h_flex().id(`rail-cam-${id}`).flex_none().h(20).px(6).min_w(20).justify_center().items_center().rounded(5)
+      .cursor_pointer().hover((e) => e.bg(UI.chromeHover))
+      .role("button").accessibility_label(description).tooltip(description)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => run(cmd))
+      .child(txt(label, TYPE.small, UI.chromeText, 500));
+    return h_flex().flex_none().gap(4).items_center()
+      .child(cam("minus", "−", "Zoom out (-)", "office.zoom-out"))
+      .child(cam("plus", "+", "Zoom in (+)", "office.zoom-in"))
+      .child(cam("fit", "Fit", "Fit the office (0)", "office.fit"))
+      .child(cam("desk", "Desk", "Focus the active agent's desk (F)", "office.focus-desk"));
   }
 
   floorRoot() {
@@ -1052,29 +1066,30 @@ export default class Office extends View {
   // you, else who is working, else everyone.
   zonePlaque(zone, group, x, y, w, compact, { need, work }) {
     const people = group.agents, space = this.demo ? null : group.space;
-    // A zone of a Herdr space has a ⋯ beside its plaque (and a right-click on it) for Herdr's space
-    // menu: Rename, Close. A button of its own, so the plaque's click (focus the zone) never takes it.
-    const more = space && h_flex().id(`zone-menu-${group.key}`).flex_none().py(3).px(6).items_center().justify_center().rounded(6)
-      .bg(UI.rail).border(1).border_color(UI.queueEdge).cursor_pointer().hover((el) => el.bg(UI.queueEdge))
+    // A zone of a Herdr space carries an integrated trailing ⋯ segment (and right-click) for Herdr's
+    // space menu, keeping each space to one clean pill instead of two detached boxes.
+    const more = space && h_flex().id(`zone-menu-${group.key}`).flex_none().h_full().px(6).items_center().justify_center()
+      .cursor_pointer().hover((el) => el.bg(UI.queueEdge))
       .role("button").accessibility_label(`${zone.name}: rename or close the space`)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); this.spaceMenu(space); })
       .child(txt("⋯", TYPE.small, UI.chromeInk, 600));
     return h_flex().absolute().left(Math.round(x - w / 2)).top(Math.round(y)).w(Math.ceil(w)).h(PLAQUE_H).overflow_hidden().justify_center().items_center()
-      .child(h_flex().id(`zone-${group.key}`).min_w(0).h(PLAQUE_H).px(8).gap(7).items_center().rounded(6).bg(UI.rail).border(1).border_color(UI.queueEdge)
-        .role("button").accessibility_label(`Focus ${zone.name}`)
-        .cursor_pointer().hover((el) => el.bg(UI.queueEdge)).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click((_e, cx) => this.zoneCamera(group.key, zone, cx))
-        .when(!!space, (e) => e.on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.spaceMenu(space); }))
-        .child(div().flex_none().size(9).rounded(2).bg(zone.color))
-        .when(compact, (e) => e.child(need > 0
-          ? div().flex_none().px(6).rounded(8).bg(UI.alert).child(txt(String(need), TYPE.small, UI.cream, 600))
-          : txt(String(work || people.length), TYPE.small, work ? UI.chromeText : UI.chromeQuiet)))
-        .when(!compact, (e) => e.child(div().min_w(0).child(txt(zone.name, TYPE.small, UI.chromeInk, 600).truncate()))
-          .when(work > 0, (e) => e.child(h_flex().flex_none().gap(4).items_center().child(div().size(6).rounded(3).bg(UI.workingOnChrome)).child(txt(String(work), TYPE.small, UI.chromeText))))
-          .when(need > 0, (e) => e.child(div().flex_none().px(6).rounded(8).bg(UI.alert).child(txt(needWords(need), TYPE.small, UI.cream, 600))))
-          .when(!work && !need, (e) => e.child(txt(String(people.length), TYPE.small, UI.chromeQuiet)))))
-      .when(!!more, (e) => e.gap(3).child(more));
+      .child(h_flex().min_w(0).h(PLAQUE_H).items_center().rounded(6).bg(UI.rail).border(1).border_color(UI.queueEdge).overflow_hidden()
+        .child(h_flex().id(`zone-${group.key}`).min_w(0).h_full().px(8).gap(7).items_center()
+          .role("button").accessibility_label(`Focus ${zone.name}`)
+          .cursor_pointer().hover((el) => el.bg(UI.queueEdge)).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => this.zoneCamera(group.key, zone, cx))
+          .when(!!space, (e) => e.on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.spaceMenu(space); }))
+          .child(div().flex_none().size(9).rounded(2).bg(zone.color))
+          .when(compact, (e) => e.child(need > 0
+            ? div().flex_none().px(6).rounded(8).bg(UI.alert).child(txt(String(need), TYPE.small, UI.cream, 600))
+            : txt(String(work || people.length), TYPE.small, work ? UI.chromeText : UI.chromeQuiet)))
+          .when(!compact, (e) => e.child(div().min_w(0).child(txt(zone.name, TYPE.small, UI.chromeInk, 600).truncate()))
+            .when(work > 0, (e) => e.child(h_flex().flex_none().gap(4).items_center().child(div().size(6).rounded(3).bg(UI.workingOnChrome)).child(txt(String(work), TYPE.small, UI.chromeText))))
+            .when(need > 0, (e) => e.child(div().flex_none().px(6).rounded(8).bg(UI.alert).child(txt(needWords(need), TYPE.small, UI.cream, 600))))
+            .when(!work && !need, (e) => e.child(txt(String(people.length), TYPE.small, UI.chromeQuiet)))))
+        .when(!!more, (e) => e.child(div().flex_none().w(1).h(12).bg(UI.divider)).child(more)));
   }
 
   // The room's "+ Space" plaque, in the lounge past the last zone: makes a space like the Bar's button.
@@ -1090,32 +1105,42 @@ export default class Office extends View {
 
   hoverNote(a, x, y, now) {
     const tag = workerTag({ status: a.status, stalledMs: this.stalled.get(a.address) ?? null, subAgents: a.subAgents });
-    return v_flex().absolute().left(Math.max(8, Math.min(x, this.size.width - 228))).top(Math.max(8, Math.min(y, this.size.height - 150)))
-      .w(220).p(10).gap(2).rounded(8).bg(UI.paper).border(1).border_color(UI.edge)
-      .child(txt(a.name, TYPE.body, UI.ink, 600).truncate())
-      .child(txt(this.spaceLabel(a.address), TYPE.small, UI.soft).truncate())
-      .when(!!a.title, (e) => e.child(txt(a.title, TYPE.small, UI.soft).truncate()))
-      .child(txt(`${STATUS_WORD[a.status] ?? a.status} · ${stateAge(now - (this.since[a.address]?.at ?? now))}`, TYPE.small, a.status === "blocked" ? UI.alertInk : UI.ink, 500))
-      .when(!!tag.stalledLong, (e) => e.child(txt(tag.stalledLong, TYPE.small, UI.ink, 600)))
-      .when(!!tag.rollupLong, (e) => e.child(txt(tag.rollupLong, TYPE.small, UI.soft).truncate()));
+    const mark = a.status === "blocked" ? div().flex_none().w(4).h(11).rounded(2).bg(UI.alert)
+      : a.status === "done" ? div().flex_none().size(8).rounded(4).border(2).border_color(UI.info)
+      : a.status === "working" ? div().flex_none().size(8).rounded(4).bg(UI.working)
+      : div().flex_none().size(5).rounded(3).bg(UI.idle);
+    return v_flex().absolute().left(Math.max(12, Math.min(x, this.size.width - 236))).top(Math.max(12, Math.min(y, this.size.height - 156)))
+      .w(224).p(10).gap(6).rounded(8).bg(UI.paper).border(1).border_color(UI.edge)
+      .child(v_flex().gap(1)
+        .child(txt(a.name, TYPE.body, UI.ink, 600).truncate())
+        .child(txt(this.spaceLabel(a.address), TYPE.small, UI.quiet).truncate())
+        .when(!!a.title, (e) => e.child(txt(a.title, TYPE.small, UI.soft).truncate())))
+      .child(div().h(1).bg(UI.edge))
+      .child(v_flex().gap(2)
+        .child(h_flex().gap(6).items_center()
+          .child(mark)
+          .child(txt(`${STATUS_WORD[a.status] ?? a.status} · ${stateAge(now - (this.since[a.address]?.at ?? now))}`, TYPE.small, a.status === "blocked" ? UI.alertInk : UI.ink, 500)))
+        .when(!!tag.stalledLong, (e) => e.child(txt(tag.stalledLong, TYPE.small, UI.ink, 600)))
+        .when(!!tag.rollupLong, (e) => e.child(txt(tag.rollupLong, TYPE.small, UI.soft).truncate())));
   }
 
   // The Whiteboard's text: one line per model group above the board, pinned to it as the camera
-  // moves. GPUI cannot lay text on the wall itself (DESIGN.md), so it stands in front like a plaque.
-  // Low and critical bars are said in words with when they refill, so the board reads without colour.
-  // A stale or offline source adds a last line saying so (usage.js usageView).
-  // As a list, empty with nothing to caption or the Whiteboard out of sight (child() takes no null).
+  // moves. GPUI cannot lay text on the wall itself (DESIGN.md), so it stands in front like a plaque,
+  // framed to match zone plaques and clickable to open the full Quota Card.
   quotaCaption(camera, view, visible) {
     const { quota, quotaNote } = this.snap(), rows = quota ?? [], at = this.plan && boardCaptionPoint(this.plan);
     if ((!rows.length && !quotaNote) || !at || camera.view[1] <= 0.001) return [];
     const p = view(...at);
     if (!visible(p, 40)) return [];
-    const w = 320, said = [...rows.map((r) => r.text), ...(quotaNote ? [quotaNote] : [])];
-    return [v_flex().id("quota-caption").absolute().left(Math.round(p.x - w / 2)).bottom(Math.round(this.size.height - p.y)).w(w)
-      .px(8).py(3).gap(0).rounded(6).bg(UI.rail).role("group").accessibility_label(`Model quota: ${said.join("; ")}`)
-      .children(rows.map((r) => txt(r.text, TYPE.small, r.bars.some((b) => b.warn) ? UI.chromeInk : UI.chromeText,
-        r.bars.some((b) => b.warn) ? 600 : 400).truncate()))
-      .children(quotaNote ? [txt(quotaNote, TYPE.small, UI.chromeText, 400).italic().truncate()] : [])];
+    const maxW = 280, said = [...rows.map((r) => r.text), ...(quotaNote ? [quotaNote] : [])];
+    return [h_flex().absolute().left(Math.round(p.x - maxW / 2)).bottom(Math.round(this.size.height - p.y)).w(maxW).justify_center()
+      .child(v_flex().id("quota-caption").max_w_full().px(8).py(4).gap(1).rounded(6).bg(UI.rail).border(1).border_color(UI.queueEdge)
+        .cursor_pointer().hover((e) => e.bg(UI.queueEdge)).role("button").accessibility_label(`Model quota: ${said.join("; ")}. Open details`)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { this.toggleQuotaCard(); cx.notify(); })
+        .children(rows.map((r) => txt(r.text, TYPE.small, r.bars.some((b) => b.warn) ? UI.chromeInk : UI.chromeText,
+          r.bars.some((b) => b.warn) ? 600 : 400).truncate()))
+        .children(quotaNote ? [txt(quotaNote, TYPE.small, UI.chromeText, 400).italic().truncate()] : []))];
   }
 
   // The Quota Card (quotacard.js), opened and closed by the quota key (office.quota), the
@@ -1237,7 +1262,7 @@ export default class Office extends View {
     const frame = this.sceneDisplayed;
     if (!frame) {
       const { scene, part } = this.scenePending.parts[0];
-      return this.floorRoot().child(drawScenePiece(scene, part)).child(this.queueCard(list, now)).child(this.boardView).child(this.sceneToolbar())
+      return this.floorRoot().child(drawScenePiece(scene, part)).child(this.boardView).children(this.floatingViewToolbar())
         .children(this.quotaCardEl());
     }
     const { camera, desks, walkers, zones, groups, parts } = frame;
@@ -1288,7 +1313,7 @@ export default class Office extends View {
     const note = s && view(s.x + 0.56, s.y, 1.75);
     this.hoverDrawn = this.hover;
     return this.floorRoot().child(scene).children(plaques).children(chats).children(this.quotaCaption(camera, view, visible)).children(this.floorTags(tags, now))
-      .child(this.queueCard(list, now)).child(this.boardView).child(this.sceneToolbar())
+      .child(this.boardView).children(this.floatingViewToolbar())
       .when(!!note && !this.cameraDrag && visible(note, 30), (e) => e.child(this.hoverNote(hovered.a, note.x, note.y, now)))
       .children(this.quotaCardEl());
   }
@@ -1303,11 +1328,13 @@ export default class Office extends View {
     this.ownRender = false;
     if (p.role === "rail") {
       const s = this.snap().spaces.find((s) => s.active), tab = s?.tabs.find((t) => t.active);
-      const open = panelState(layout()).open, keyHints = hints();
-      // The button sits at the left end: Herdr's toasts cover the bottom-right corner.
-      return h_flex().size_full().bg(UI.rail).px(8).gap(10).items_center()
-        .child(h_flex().id("rail-panel").h_full().px(8).gap(6).items_center().cursor_pointer().hover((e) => e.bg(UI.chromeHover))
+      const open = panelState(layout()).open, keyHints = hints(), quotaOpen = !!shared(KEYS.quotaCard);
+      const hasQuota = this.demo || !!this.office.usage;
+      // Everything flows from the left so the far bottom-right stays clear of Herdr's toasts.
+      return h_flex().size_full().bg(UI.rail).border_t(1).border_color(UI.divider).px(8).gap(6).items_center()
+        .child(h_flex().id("rail-panel").flex_none().h(20).px(7).gap(6).items_center().rounded(5).cursor_pointer().hover((e) => e.bg(UI.chromeHover))
           .role("button").accessibility_label(withKey(`${open ? "Hide" : "Show"} the panel`, keyHints.panel))
+          .tooltip(keyHints.panel ? `${open ? "Hide" : "Show"} the panel (${keyHints.panel.label})` : `${open ? "Hide" : "Show"} the panel`)
           // Decide on the press, act on the click: the press can move the keyboard off the room, and the
           // 250 ms focus-loss tick may open the panel before the click lands. The state seen at the press
           // (this Bar copy's own) is what the user meant to change.
@@ -1315,23 +1342,22 @@ export default class Office extends View {
           .on_click(() => {
             const wasOpen = this.railWasOpen ?? panelState(layout()).open;
             this.railWasOpen = undefined;
-            if (wasOpen) closePanel(); else if (focused()?.agent) openOnAgent(focused().agent); else openBoard();
+            if (wasOpen) closePanel(); else if (focused()?.agent) openOnAgent(focused().agent); else this.revealActiveTab();
           })
           .child(txt(open ? "Hide panel" : "Show panel", TYPE.small, UI.chromeInk, 500))
           .when(!!keyHints.panel, (e) => e.child(txt(keyHints.panel.label, TYPE.small, UI.chromeQuiet))))
-        .child(div().w(1).h(14).bg(UI.divider))
+        .child(div().flex_none().w(1).h(14).bg(UI.divider))
         .child(this.railContext(s, tab))
-        .child(div().w(1).h(14).bg(UI.divider))
-        .child(this.railButton("rail-start", "+ Agent", keyHints.start, "Start an agent in this space", () => run(OFFICE_ACTIONS.start)))
-        .child(this.railButton("rail-space", "+ Space", keyHints.newSpace, "New space: pick its folder", () => run(OFFICE_ACTIONS.newSpace)))
-        .child(this.railButton("rail-board", "Board", keyHints.board, "Open the board", () => openBoard()))
-        .child(this.railButton("rail-settings", "Settings", keyHints.settings, "Office settings: name, GitHub, motion, colours", () => run(OFFICE_ACTIONS.settings)));
+        .child(div().flex_none().w(1).h(14).bg(UI.divider))
+        .child(h_flex().flex_none().gap(2).items_center()
+          .child(this.railButton("rail-start", "+ Agent", keyHints.start, "Start an agent in this space", () => run(OFFICE_ACTIONS.start)))
+          .child(this.railButton("rail-space", "+ Space", keyHints.newSpace, "New space: pick its folder", () => run(OFFICE_ACTIONS.newSpace)))
+          .when(hasQuota, (e) => e.child(this.railButton("rail-quota", "Quota", keyHints.quota, "Show or hide model quota", () => run(OFFICE_ACTIONS.quota), quotaOpen)))
+          .child(this.railButton("rail-settings", "Settings", keyHints.settings, "Office settings", () => run(OFFICE_ACTIONS.settings))))
+        .child(div().flex_none().w(1).h(14).bg(UI.divider))
+        .child(this.railViewControls());
     }
     if (p.role === "panel-header") return this.panelHeader();
-    if (p.role === "board") {
-      const now = Date.now(), { office, board, model } = this.liveBoard();
-      return renderBoardPanel(model, board, office, now, shared(KEYS.boardSel) ?? null, this.boardScroll, this.boardOut);
-    }
     // props.demo fills the desks with sample workers in every state (for previews).
     const { list, zones } = this.zonesNow();
     const now = new Date(), ts = Date.now();

@@ -13,9 +13,10 @@ export const URGENT_REASONS = new Set(["ready to merge", "checks failing", "conf
 export function filterModel(model, filter) {
   if (filter === "needs") return { ...model, spaces: [] };
   if (filter !== "prs") return model;
+  const isPr = (x) => x.kind === "pr";
   const spaces = model.spaces.map((p) => ({ ...p, issues: [], issuesMore: 0 }))
     .filter((p) => p.inflight.length || p.inflightMore > 0 || p.bots.length || p.notFound.length);
-  return { ...model, needsYou: model.needsYou.filter((x) => x.kind === "pr"), spaces };
+  return { ...model, needsYou: model.needsYou.filter(isPr), ...(model.triage ? { triage: model.triage.filter(isPr) } : {}), spaces };
 }
 
 // The number beside each tab; All has none.
@@ -38,7 +39,7 @@ export function filterKey(key, current) {
 // The rows that want you now: everything in Needs you, and any other non-bot row whose reason is
 // urgent (a failing check, a conflict). Ids as boardTargets gives them.
 export function urgentIds(model) {
-  const out = model.needsYou.map((_, i) => `needs-${i}`);
+  const out = (model.triage ?? model.needsYou).map((_, i) => `needs-${i}`);
   model.spaces.forEach((p, pi) => {
     p.inflight.forEach((x, i) => { if (URGENT_REASONS.has(x.reason)) out.push(`pr-${pi}-${i}`); });
     p.issues.forEach((x, i) => { if (URGENT_REASONS.has(x.reason)) out.push(`issue-${pi}-${i}`); });

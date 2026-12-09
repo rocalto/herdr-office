@@ -10,10 +10,10 @@ const tree = (hidden, active) => ({ id: "office-root", type: "row", children: [
 
 test("panelState reads hidden and the stack child", () => {
   assert.deepEqual(panelState(tree(true, "panel-terminal")), { open: false, view: "terminal" });
-  assert.deepEqual(panelState(tree(false, "panel-board")), { open: true, view: "board" });
+  assert.deepEqual(panelState(tree(false, "panel-gone")), { open: true, view: "terminal" }); // the board pane is gone
   assert.deepEqual(panelState(tree(false, undefined)), { open: true, view: "terminal" });
   // Herdr omits `hidden` on a shown node (spike S5).
-  assert.deepEqual(panelState(tree(undefined, "panel-board")), { open: true, view: "board" });
+  assert.deepEqual(panelState(tree(undefined, "panel-tab")), { open: true, view: "tab" });
   assert.deepEqual(panelState(null), { open: false, view: "terminal" });
   assert.deepEqual(panelState(tree(false, "panel-tab")), { open: true, view: "tab" });
   assert.deepEqual(panelState(tree(true, "panel-tab")), { open: false, view: "tab" });
@@ -272,33 +272,26 @@ test("wall items never overlap the board, each other or the right edge", () => {
 
 import { panelEdges, repoLookupDue, remoteResult } from "../mods/office/rules.js";
 test("panelEdges: keyboard follows the panel on edges only", () => {
-  const closed = { open: false, view: "terminal" }, term = { open: true, view: "terminal" }, board = { open: true, view: "board" };
-  const none = { focusAgent: false, focusTab: false, focusRoom: false, boardOpened: false };
+  const closed = { open: false, view: "terminal" }, term = { open: true, view: "terminal" };
+  const none = { focusAgent: false, focusTab: false, focusRoom: false };
   assert.deepEqual(panelEdges(undefined, closed), { ...none, focusRoom: true });           // first look, closed
   assert.deepEqual(panelEdges(undefined, term), none);                                     // first look, open
-  assert.deepEqual(panelEdges(undefined, board), none);
   assert.deepEqual(panelEdges(closed, term), { ...none, focusAgent: true });               // opened on the terminal
-  assert.deepEqual(panelEdges(term, board), { ...none, focusRoom: true, boardOpened: true });
-  assert.deepEqual(panelEdges(board, term), { ...none, focusAgent: true });                // board -> terminal
-  assert.deepEqual(panelEdges(closed, board), { ...none, focusRoom: true, boardOpened: true });
   assert.deepEqual(panelEdges(term, closed), { ...none, focusRoom: true });                // closed
-  assert.deepEqual(panelEdges(board, closed), { ...none, focusRoom: true });
-  for (const s of [closed, term, board]) assert.deepEqual(panelEdges(s, { ...s }), none); // unchanged
-  assert.deepEqual(panelEdges({ open: false, view: "board" }, { open: false, view: "terminal" }), none); // hidden view swap
+  for (const s of [closed, term]) assert.deepEqual(panelEdges(s, { ...s }), none); // unchanged
+  assert.deepEqual(panelEdges({ open: false, view: "tab" }, { open: false, view: "terminal" }), none); // hidden view swap
 });
 
 test("panelEdges: a panel revealed by focus loss never sends agent.focus", () => {
-  const closed = { open: false, view: "terminal" }, term = { open: true, view: "terminal" }, board = { open: true, view: "board" };
-  const none = { focusAgent: false, focusTab: false, focusRoom: false, boardOpened: false };
+  const closed = { open: false, view: "terminal" }, term = { open: true, view: "terminal" };
+  const none = { focusAgent: false, focusTab: false, focusRoom: false };
   // Revealed (deck jump already gave the agent the keyboard; a palette keeps its own; cmd-t's shell tab keeps it).
   assert.deepEqual(panelEdges(closed, term, { revealed: true }), none);
   // Every other route still focuses the agent: cmd-shift-o, rail, Terminal tab.
   assert.deepEqual(panelEdges(closed, term, { revealed: false }), { ...none, focusAgent: true });
   assert.deepEqual(panelEdges(closed, term, {}), { ...none, focusAgent: true });
-  assert.deepEqual(panelEdges(board, term, { revealed: false }), { ...none, focusAgent: true });
-  // revealed only touches focusAgent: closing and the board keep their edges.
+  // revealed only touches focusAgent: closing keeps its edge.
   assert.deepEqual(panelEdges(term, closed, { revealed: true }), { ...none, focusRoom: true });
-  assert.deepEqual(panelEdges(closed, board, { revealed: true }), { ...none, focusRoom: true, boardOpened: true });
 });
 
 test("repoLookupDue: failures retry after 2 min, no-origin re-checks after 10 min", () => {
@@ -439,7 +432,6 @@ test("focusLossAction: with a shell holding the keyboard it reveals the tab bloc
 test("shellFollowAction: the keyboard moving to a shell shows its tab", () => {
   const base = { prevTerminal: "t1", terminal: "t9", shell: true, open: true, view: "terminal" };
   assert.equal(shellFollowAction(base), "tab");                                   // cmd-t with the panel on an agent
-  assert.equal(shellFollowAction({ ...base, view: "board" }), "tab");             // or on the board
   assert.equal(shellFollowAction({ ...base, open: false }), "tab");               // or closed
   assert.equal(shellFollowAction({ ...base, open: false, view: "tab" }), "tab");  // closed with the tab block selected
   assert.equal(shellFollowAction({ ...base, view: "tab" }), "none");              // already showing the tab
@@ -451,16 +443,14 @@ test("shellFollowAction: the keyboard moving to a shell shows its tab", () => {
 });
 
 test("panelEdges: the tab block gets the keyboard when the user opens it, not when a rule revealed it", () => {
-  const closed = { open: false, view: "tab" }, tab = { open: true, view: "tab" }, term = { open: true, view: "terminal" }, board = { open: true, view: "board" };
-  const none = { focusAgent: false, focusTab: false, focusRoom: false, boardOpened: false };
+  const closed = { open: false, view: "tab" }, tab = { open: true, view: "tab" }, term = { open: true, view: "terminal" };
+  const none = { focusAgent: false, focusTab: false, focusRoom: false };
   assert.deepEqual(panelEdges(term, tab), { ...none, focusTab: true });           // the header's Tab tab
-  assert.deepEqual(panelEdges(board, tab), { ...none, focusTab: true });
   assert.deepEqual(panelEdges(closed, tab), { ...none, focusTab: true });         // cmd-shift-o reopening on it
   assert.deepEqual(panelEdges(term, tab, { revealed: true }), none);              // cmd-t: the shell already has the keyboard
   assert.deepEqual(panelEdges(closed, tab, { revealed: true }), none);
   assert.deepEqual(panelEdges(tab, term), { ...none, focusAgent: true });         // back to the agent
   assert.deepEqual(panelEdges(tab, closed), { ...none, focusRoom: true });        // closing takes the keyboard
-  assert.deepEqual(panelEdges(tab, board), { ...none, focusRoom: true, boardOpened: true });
   assert.deepEqual(panelEdges(tab, { ...tab }), none);
   assert.deepEqual(panelEdges(undefined, tab), none);                             // first look, open
 });
@@ -510,7 +500,7 @@ test("revealFocusAction: after a reveal, what it shows gets the keyboard only wh
 
 import { boardTargets, moveSelection, parseOffice as parse } from "../mods/office/rules.js";
 
-test("boardTargets lists what the board panel opens, in its order, under its row ids", () => {
+test("boardTargets lists what the dock opens, in its order, under its row ids", () => {
   const item = (kind, n) => ({ kind, url: `u${n}`, address: kind === "agent" ? `t${n}` : undefined });
   const model = { needsYou: [item("agent", 1), item("pr", 2)], spaces: [
     { inflight: [item("pr", 3)], inflightMore: 2, moreUrl: "more0", issues: [item("issue", 4)], issuesMore: 0, issuesMoreUrl: "im0",
@@ -521,6 +511,9 @@ test("boardTargets lists what the board panel opens, in its order, under its row
     { id: "pr-0-0", address: null, url: "u3" }, { id: "pr-more-0", address: null, url: "more0" },
     { id: "issue-0-0", address: null, url: "u4" }, { id: "bot-0-0", address: null, url: "u5" },
     { id: "bot-more-0", address: null, url: "more0" }, { id: "issue-more-1", address: null, url: "im1" } ]);
+  // With a triage, the needs rows follow it (agents most urgent first), not the wait order.
+  const triaged = { ...model, triage: [item("pr", 2), item("agent", 1)] };
+  assert.deepEqual(boardTargets(triaged).slice(0, 2), [{ id: "needs-0", address: null, url: "u2" }, { id: "needs-1", address: "t1", url: null }]);
 });
 
 test("moveSelection steps and stops at the ends, and restarts when the selection is gone", () => {

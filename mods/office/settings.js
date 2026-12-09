@@ -135,7 +135,8 @@ export class SettingsPanel extends View {
     const label = (title, hint) => v_flex().pb(6).child(div().text_size(13).font_medium().child(title))
       .when(!!hint, (e) => e.child(div().text_size(12).text_color(t.muted).child(hint)));
     const field = (k, title, hint, el) => withErr(v_flex().child(label(title, hint)).child(input(k, el)), k);
-    const section = (title) => div().pt(18).pb(8).text_size(12).font_medium().text_color(t.muted).child(title.toUpperCase());
+    const section = (title, first = false) => div().when(!first, (e) => e.mt(18).pt(14).border_t_1().border_color(t.border))
+      .when(first, (e) => e.pt(14)).pb(8).text_size(12).font_medium().text_color(t.muted).child(title.toUpperCase());
     const button = (id, text, on, { primary = false, disabled = false } = {}) => h_flex().id(id).h(32).px(14).items_center().rounded(7)
       .text_size(13).font_medium().role("button").accessibility_label(text)
       .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
@@ -176,10 +177,10 @@ export class SettingsPanel extends View {
         .child(input(`colors.${k}`, (x) => x.flex_1()))), `colors.${k}`);
     }));
 
-    const body = v_flex().id("office-settings-body").flex_1().min_h(0).overflow_y_scroll().px(18).pb(12)
+    const body = v_flex().id("office-settings-body").flex_1().min_h(0).overflow_y_scroll().px(18).pb(18)
       .when(!!this.form.broken, (e) => e.child(div().mt(12).p(10).rounded(7).bg(t.raised).text_size(12).text_color(t.blocked)
         .child(`office.json has a problem (${this.form.broken}). Saving replaces it with these settings.`)))
-      .child(section("Company"))
+      .child(section("Company", true))
       .child(v_flex().gap(12)
         .child(field("name", "Name", "Shown on the Wall Board."))
         .child(field("sign", "Sign", `The plaque over the room. Leave it empty for ${JSON.stringify((this.form.name.trim() || "the office").toUpperCase())}.`)))
@@ -213,7 +214,7 @@ export class SettingsPanel extends View {
         : button("settings-save", this.saving ? "Saving…" : "Save", (_e, cx) => this.save(cx), { primary: true, disabled: !text || this.saving }));
 
     return root
-      .child(h_flex().px(18).pt(16).pb(4).items_center().child(div().flex_1().text_size(15).font_semibold().child("Office settings"))
+      .child(h_flex().px(18).py(12).items_center().border_b_1().border_color(t.border).child(div().flex_1().text_size(15).font_semibold().child("Office settings"))
         .child(div().id("settings-esc").px(6).py(2).rounded(5).text_size(12).text_color(t.muted).cursor_pointer()
           .hover((h) => h.bg(t.hover).text_color(t.foreground)).on_click(() => this.dismiss()).child("Esc")))
       .child(body).child(footer);

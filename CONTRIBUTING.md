@@ -18,16 +18,10 @@ Thanks for helping with the office. Bug reports, ideas and pull requests are all
    node --test
    ```
 
-4. If you changed a Classic drawing, rebuild the sprites and commit the result:
+4. If you have Herdr, check the mod: `herdr-app check mods/office`.
+5. Open a pull request that says what changed and why. Add a screenshot or a short recording for anything you can see.
 
-   ```sh
-   node mods/office/art/build.mjs
-   ```
-
-5. If you have Herdr, check the mod: `herdr-app check mods/office`.
-6. Open a pull request that says what changed and why. Add a screenshot or a short recording for anything you can see.
-
-CI runs the tests on Node 22 and 24 and checks the sprites are up to date. Pull requests are squash-merged into `master`.
+CI runs the tests on Node 22 and 24. Pull requests are squash-merged into `master`.
 
 More on the tests, the art and the demo recording is in the README's [For contributors](README.md#for-contributors) section.
 

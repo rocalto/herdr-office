@@ -29,7 +29,7 @@ Agents are people in a room. The office metaphor (desks, workers, a wall board, 
 
 ## Capabilities and Constraints
 
-- Layout: floor (the room) and a 28 px rail on the left column; a resizable right panel (360–1000 px) with a 30 px header and a stack of Agent / Board views. The repository is laid out like `~/.config/herdr-app` (Herdr's gallery shape): the mod in `mods/office/`, the layout JSON and SVG preview in `layouts/`, the terminal themes in `themes/`, the keys in `keys.json` and `keys.macos.json`. The layout and keys must stay in step with `~/.config/herdr-app`.
+- Layout: floor (the room) and a 28 px rail on the left column; a resizable right panel (360–1000 px) with a 30 px header and the Agent view (the agent's whole tab or a sub-agent's terminal). The Board lives in the floor's top-right HUD dock. The repository is laid out like `~/.config/herdr-app` (Herdr's gallery shape): the mod in `mods/office/`, the layout JSON and SVG preview in `layouts/`, the terminal themes in `themes/`, the keys in `keys.json` and `keys.macos.json`. The layout and keys must stay in step with `~/.config/herdr-app`.
 - Agent statuses: working, blocked (shown as "needs you"), done, idle. Agent kinds (claude, codex, gemini, …) are distinguishable.
 - Board per space: needs-you, in-flight and backlog counts, bot PRs listed apart.
 - Rules live in `mods/office/rules.js` (the board sync's in `sync.js`, its tabs' in `filters.js`) as pure tested functions (`node --test`); rendering is in `main.js`, `art.js`, `board.js`, `scene.js` (the room and the building round it, planned in `world.js`), `settings.js` and `quotacard.js`. The demo (`props.demo`, for previews and screenshots) lives in `demo.js` and shows a made-up company, Bramble & Co., never real projects.
