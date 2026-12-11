@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - name: Run test suite
+        run: node --test
+      - name: Verify gallery preview is in sync
+        run: cmp -s preview.png docs/office-loop.png
+      - name: Package layout archives
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          pkg="herdr-office-${TAG}"
+          stage="dist/${pkg}"
+          mkdir -p "$stage"
+          cp -R layouts mods themes licenses keys.json keys.macos.json RECIPE.md preview.png LICENSE "$stage/"
+          tar -C dist -czf "dist/${pkg}.tar.gz" "$pkg"
+          (cd dist && zip -qr "${pkg}.zip" "$pkg")
+          (cd dist && sha256sum "${pkg}.tar.gz" "${pkg}.zip" > SHA256SUMS.txt)
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=(--verify-tag --generate-notes)
+          if [[ "$TAG" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$TAG" \
+            "dist/herdr-office-${TAG}.tar.gz" \
+            "dist/herdr-office-${TAG}.zip" \
+            "dist/SHA256SUMS.txt" \
+            "${flags[@]}"

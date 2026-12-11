@@ -4,21 +4,67 @@ on:
   push:
     branches: [master]
   pull_request:
+    branches: [master]
+  workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         node: [22, 24]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ matrix.node }}
       # No dependencies to install: the rules are plain modules, tested with Node's own runner.
       - run: node --test
+
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - name: Check JavaScript syntax
+        run: |
+          shopt -s globstar nullglob
+          for f in mods/**/*.js test/**/*.mjs; do
+            node --check "$f"
+          done
+      - name: Validate JSON files
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const { execFileSync } = require("node:child_process");
+            const files = execFileSync("git", ["ls-files", "*.json", "**/*.json"], { encoding: "utf8" })
+              .split("\n")
+              .filter(Boolean);
+            for (const file of files) {
+              JSON.parse(fs.readFileSync(file, "utf8"));
+            }
+            console.log(`Validated ${files.length} JSON files.`);
+          '
+      - name: Check shell script syntax
+        run: bash -n scripts/*.sh
+      - name: Check gallery preview is in sync
+        run: cmp -s preview.png docs/office-loop.png
