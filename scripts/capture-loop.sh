@@ -183,7 +183,9 @@ PY
     -movflags +faststart "$OUT/office-loop.mp4"
   # The still: the panel open on the asking worker, from the end of the loop.
   cp "$work/out-$(printf %04d $((n - 3))).png" "$OUT/office-loop.png"
-  cp "$OUT/office-loop.png" "$REPO/preview.png"
+  # The gallery preview: full room before the pointer enters and opens the terminal panel.
+  local preview_k; preview_k=$(python3 -c "print(max(0, min($n - 1, int(($t0 - 0.5) * $FPS))))")
+  cp "$work/out-$(printf %04d "$preview_k").png" "$REPO/preview.png"
   ls -l "$OUT"/office-loop.* "$REPO/preview.png"
 }
 
