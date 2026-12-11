@@ -183,7 +183,8 @@ PY
     -movflags +faststart "$OUT/office-loop.mp4"
   # The still: the panel open on the asking worker, from the end of the loop.
   cp "$work/out-$(printf %04d $((n - 3))).png" "$OUT/office-loop.png"
-  ls -l "$OUT"/office-loop.*
+  cp "$OUT/office-loop.png" "$REPO/preview.png"
+  ls -l "$OUT"/office-loop.* "$REPO/preview.png"
 }
 
 # Two stills for the README: the panel open on the asking worker's terminal, and the Quota Card.

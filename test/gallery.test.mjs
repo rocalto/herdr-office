@@ -76,6 +76,13 @@ test("the recipe and the gallery picture sit at the folder's root", () => {
   for (const f of ["RECIPE.md", "preview.png"]) assert.ok(existsSync(at(f)), f);
 });
 
+test("preview.png stays in sync with docs/office-loop.png", () => {
+  assert.ok(
+    readFileSync(at("preview.png")).equals(readFileSync(at("docs/office-loop.png"))),
+    "preview.png differs from docs/office-loop.png; copy docs/office-loop.png to preview.png so herdr.dev/gallery stays current",
+  );
+});
+
 // The gallery brief (#46): AGENTS.md's five sections in order, naming only what the repository has.
 const RECIPE = readFileSync(at("RECIPE.md"), "utf8");
 
