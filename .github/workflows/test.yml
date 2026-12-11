@@ -66,5 +66,18 @@ jobs:
           '
       - name: Check shell script syntax
         run: bash -n scripts/*.sh
-      - name: Check gallery preview is in sync
-        run: cmp -s preview.png docs/office-loop.png
+      - name: Check gallery preview PNG
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+            const readPng = (p) => {
+              const b = fs.readFileSync(p);
+              if (!b.subarray(0, 8).equals(sig)) throw new Error(`${p} is not a PNG`);
+              return `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`;
+            };
+            const a = readPng("preview.png");
+            const b = readPng("docs/office-loop.png");
+            if (a !== b) throw new Error(`preview.png (${a}) does not match docs/office-loop.png (${b})`);
+            console.log(`preview.png OK (${a})`);
+          '

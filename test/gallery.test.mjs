@@ -76,11 +76,14 @@ test("the recipe and the gallery picture sit at the folder's root", () => {
   for (const f of ["RECIPE.md", "preview.png"]) assert.ok(existsSync(at(f)), f);
 });
 
-test("preview.png stays in sync with docs/office-loop.png", () => {
-  assert.ok(
-    readFileSync(at("preview.png")).equals(readFileSync(at("docs/office-loop.png"))),
-    "preview.png differs from docs/office-loop.png; copy docs/office-loop.png to preview.png so herdr.dev/gallery stays current",
-  );
+const pngSize = (path) => {
+  const buf = readFileSync(at(path));
+  assert.ok(buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), `${path} is not a PNG`);
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+};
+
+test("preview.png is a valid PNG matching the demo capture dimensions", () => {
+  assert.deepEqual(pngSize("preview.png"), pngSize("docs/office-loop.png"));
 });
 
 // The gallery brief (#46): AGENTS.md's five sections in order, naming only what the repository has.

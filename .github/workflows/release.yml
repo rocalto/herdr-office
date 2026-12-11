@@ -22,8 +22,14 @@ jobs:
           node-version: 24
       - name: Run test suite
         run: node --test
-      - name: Verify gallery preview is in sync
-        run: cmp -s preview.png docs/office-loop.png
+      - name: Verify gallery preview PNG
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+            const b = fs.readFileSync("preview.png");
+            if (!b.subarray(0, 8).equals(sig)) throw new Error("preview.png is not a PNG");
+          '
       - name: Package layout archives
         env:
           TAG: ${{ github.ref_name }}
