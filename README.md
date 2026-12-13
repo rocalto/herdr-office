@@ -1,4 +1,4 @@
-# Office
+# <img src="layouts/office.svg" width="102" height="64" alt="" align="middle"> Office
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/office-loop.png">
